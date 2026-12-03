@@ -1,8 +1,9 @@
 const core = require('../../core');
 const catalog = require('./catalog');
 const { avatarHtml } = require('../profile-manager/avatar');
+const profiles = require('../profile-manager/service');
 // appName, appIcon and globalServiceId (BAM of the broadcaster) and nickname
-// (POST /profile/create) are escaped: the view shows this HTML with <%- %>.
+// (POST /profile-manager/create) are escaped: the view shows this HTML with <%- %>.
 const { escapeHtml, svgImageHtml } = require('../../html');
 
 const CARDS_PER_LINE = 4;
@@ -21,7 +22,7 @@ async function cards() {
 }
 
 async function profile() {
-    const user = core.getUserData(core.getCurrentUser());
+    const user = await profiles.profileOf(core.getCurrentUser());
     return `<span>${escapeHtml(user.name || '')}</span>${await avatarHtml(user.avatar)}`;
 }
 

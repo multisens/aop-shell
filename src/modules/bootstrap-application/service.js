@@ -1,6 +1,7 @@
 const core = require('../../core');
 const logger = require('../../logger');
 const { avatarHtml } = require('../profile-manager/avatar');
+const profiles = require('../profile-manager/service');
 const { escapeHtml, svgImageHtml, cssHexColor } = require('../../html');
 
 // Colors of the <style> of the view: only the format passes (cssHexColor);
@@ -19,7 +20,7 @@ const HLS_EXTENSION = '.m3u8';
 const BROADBAND = 'Broadband';
 
 async function profile() {
-    const user = core.getUserData(core.getCurrentUser());
+    const user = await profiles.profileOf(core.getCurrentUser());
     return `<span>${escapeHtml(user.name || '')}</span>${await avatarHtml(user.avatar)}`;
 }
 

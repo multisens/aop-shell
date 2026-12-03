@@ -30,7 +30,6 @@ const SVG_TYPE = 'image/svg+xml';
 const avatarStore = new Map([['avatar:hostil.svg', { label: 'Hostil', type: SVG_TYPE, body: HOSTILE_AVATAR }]]);
 const redisFile = require.resolve('../src/redis-client');
 const mr = new Module(redisFile); mr.filename = redisFile; mr.loaded = true; require.cache[redisFile] = mr;
-mr.exports = { async hgetall(k) { return { ...(avatarStore.get(k) || {}) }; } };
 const users = [
     { id: '0b6f3e2a-7c1d-4e5f-9a8b-2c3d4e5f6a7b', name: 'Maria', avatar: null },
     { id: '9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d', name: '<svg/onload=alert()>', avatar: 'hostil.svg' },
@@ -38,21 +37,29 @@ const users = [
     // escaping in the attribute is an extra defense.
     { id: `x" onfocus="${INJ('id')}`, name: 'Id hostil', avatar: null },
 ];
+// users:index and user:{id} of the profiles, and avatar:{name} of the set.
+mr.exports = {
+    async smembers(k) { return k === 'users:index' ? users.map(u => u.id) : []; },
+    async hgetall(k) {
+        const user = users.find(u => `user:${u.id}` === k);
+        if (user) {
+            return user.avatar ? { nickname: user.name, avatar: user.avatar } : { nickname: user.name };
+        }
+        return { ...(avatarStore.get(k) || {}) };
+    },
+};
 const services = new Map([[SAMPLE.globalServiceId, { bam: SAMPLE }], [HOSTILE.globalServiceId, { bam: HOSTILE }]]);
 let currentService = HOSTILE.globalServiceId;
 
 // --- double of the core ------------------------------------------------------
 const coreFile = require.resolve('../src/core');
 const fakeCore = {
-    GUI: { app_catalogue: '/appcat', profile_chooser: '/prfchs', profile_creator: '/profile/create', bootstrap_app: '/btpapp' },
-    getUserData: uid => users.find(u => u.id == uid) || {},
+    GUI: { app_catalogue: '/application-catalog', profile_chooser: '/profile-manager', profile_creator: '/profile-manager/new', bootstrap_app: '/bootstrap-application' },
     getCurrentUser: () => users[1].id,
-    getUserList: () => users,
     getCurrentService: () => services.get(currentService),
     getServiceSLS: () => ({}),
     unsetCurrentService() {}, setVideoURL() {}, setVideoSize() {}, setDisplayGui() {}, getGraphicsApp: () => null,
     playInitialMedia() {}, playSignaledMedia() {}, stopMedia() {},
-    async refreshUserData() {},
 };
 const m = new Module(coreFile); m.filename = coreFile; m.loaded = true; m.exports = fakeCore; require.cache[coreFile] = m;
 // The state of the catalog (services:announced), without Redis.
@@ -64,9 +71,9 @@ let server;
 let base = '';
 before(async () => {
     const app = express();
-    app.use('/appcat', require('../src/modules/application-catalog'));
-    app.use('/btpapp', require('../src/modules/bootstrap-application'));
-    app.use('/prfchs', require('../src/modules/profile-manager/chooser'));
+    app.use('/application-catalog', require('../src/modules/application-catalog'));
+    app.use('/bootstrap-application', require('../src/modules/bootstrap-application'));
+    app.use('/profile-manager', require('../src/modules/profile-manager/chooser'));
     server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     base = `http://127.0.0.1:${server.address().port}`;
 });
@@ -137,8 +144,8 @@ test('svgImageHtml: <img> com a URL data: e atributos escapados; sem SVG, nada',
 });
 
 // --- screens -----------------------------------------------------------------
-test('catalogo (/appcat): appName, globalServiceId e nickname hostis escapados; icones como <img> data:', async () => {
-    const html = await page('/appcat');
+test('catalogo (/application-catalog): appName, globalServiceId e nickname hostis escapados; icones como <img> data:', async () => {
+    const html = await page('/application-catalog');
     assertNoInjection(html, 'catalogo');
     assert.ok(html.includes(`<span>${escapeHtml(HOSTILE.appName)}</span>`), 'appName escapado');
     assert.ok(html.includes(`selectParam="${escapeHtml(HOSTILE.globalServiceId)}"`), 'globalServiceId escapado no atributo');
@@ -151,10 +158,10 @@ test('catalogo (/appcat): appName, globalServiceId e nickname hostis escapados; 
     assert.ok(html.includes('<span>UFF TV</span>'), 'nome comum sem mudanca');
 });
 
-test('aplicacao de abertura (/btpapp): icone como <img> data:, nickname escapado; amostra e hostil', async () => {
+test('aplicacao de abertura (/bootstrap-application): icone como <img> data:, nickname escapado; amostra e hostil', async () => {
     for (const sid of [SAMPLE.globalServiceId, HOSTILE.globalServiceId]) {
         currentService = sid;
-        const html = await page('/btpapp');
+        const html = await page('/bootstrap-application');
         assertNoInjection(html, `abertura ${sid}`);
         const bam = services.get(sid).bam;
         assert.match(html, /<div class="icon">\s*<img src="data:image\/svg\+xml;base64,/, `${sid}: icone em <img>`);
@@ -165,8 +172,8 @@ test('aplicacao de abertura (/btpapp): icone como <img> data:, nickname escapado
     }
 });
 
-test('escolha de perfil (/prfchs): nickname e id escapados; avatares como <img> data:, o padrao inclusive', async () => {
-    const html = await page('/prfchs');
+test('escolha de perfil (/profile-manager): nickname e id escapados; avatares como <img> data:, o padrao inclusive', async () => {
+    const html = await page('/profile-manager');
     assertNoInjection(html, 'perfis');
     assert.ok(html.includes(`<span>${escapeHtml(users[1].name)}</span>`), 'nickname escapado');
     assert.ok(html.includes('<span>Maria</span>'));
@@ -177,8 +184,8 @@ test('escolha de perfil (/prfchs): nickname e id escapados; avatares como <img> 
     assert.ok(srcs.includes(DEFAULT_AVATAR_SVG), 'perfil sem avatar: o padrao, em <img>');
 });
 
-test('escolha de perfil (/prfchs): opcao de remover em cada perfil so com mais de um; id escapado no atributo', async () => {
-    let html = await page('/prfchs');
+test('escolha de perfil (/profile-manager): opcao de remover em cada perfil so com mais de um; id escapado no atributo', async () => {
+    let html = await page('/profile-manager');
     assertNoInjection(html, 'perfis com remocao');
     const removes = [...html.matchAll(/<div id="remove(\d+)" class="remove" [^>]*select="confirmRemoval" selectParam="([^"]*)">Remove<\/div>/g)];
     assert.deepEqual(removes.map(m => m[2]), users.map(u => escapeHtml(u.id)));
@@ -186,7 +193,7 @@ test('escolha de perfil (/prfchs): opcao de remover em cada perfil so com mais d
     assert.ok(html.includes('movedown="remove0"'), 'do perfil desce para a opcao');
     const resto = users.splice(1);
     try {
-        html = await page('/prfchs');
+        html = await page('/profile-manager');
         assert.ok(!html.includes('class="remove"'), 'perfil unico: sem a opcao de remover');
         assert.ok(!html.includes('movedown="remove'));
     } finally { users.push(...resto); }
@@ -205,7 +212,7 @@ function fakeJquery(state, nickname) {
 }
 
 test('confirmacao de remocao: nickname e erro entram por texto; um POST com o id inteiro; Cancelar devolve o foco', async () => {
-    const html = await page('/prfchs');
+    const html = await page('/profile-manager');
     const state = { focused: 'remove1', texts: {}, css: {} };
     const calls = [];
     const ctx = vm.createContext({
@@ -223,7 +230,7 @@ test('confirmacao de remocao: nickname e erro entram por texto; um POST com o id
 
     vm.runInContext('removeProfile(); removeProfile();', ctx);
     assert.equal(calls.length, 1, 'um POST por confirmacao');
-    assert.equal(calls[0][0], '/profile/remove');
+    assert.equal(calls[0][0], '/profile-manager/remove');
     assert.equal(calls[0][1].method, 'POST');
     assert.deepEqual(JSON.parse(calls[0][1].body), { id });
     await new Promise(r => setImmediate(r));
@@ -288,7 +295,7 @@ function styleVars(html) {
     return { style, bg: get('background-color'), fg: get('foreground-color'), genre: get('genre-color') };
 }
 
-test('aplicacao de abertura (/btpapp): cor do BAM ou do genero fora do formato nao entra no <style> (padrao da view); no formato, entra', async () => {
+test('aplicacao de abertura (/bootstrap-application): cor do BAM ou do genero fora do formato nao entra no <style> (padrao da view); no formato, entra', async () => {
     const INJ_CSS = 'red; } body { background: url(http://atacante.invalid/x.png) } :root { --x: 1';
     const INJ_CSS2 = '#fff; } * { display: none } :root { --y: 1';
     const esgWith = color => ({ esg: { Service: { validFrom: 'a', validTo: 'b', Name: { text: 'N' }, Description: { text: 'D' },
@@ -310,14 +317,14 @@ test('aplicacao de abertura (/btpapp): cor do BAM ou do genero fora do formato n
             services.set('urn:cores', { bam: { ...SAMPLE, globalServiceId: 'urn:cores', backgroundColor: bg, foregroundColor: fg } });
             currentService = 'urn:cores';
             fakeCore.getServiceSLS = () => esgWith(genre);
-            const v = styleVars(await page('/btpapp'));
+            const v = styleVars(await page('/bootstrap-application'));
             const what = JSON.stringify([bg, fg, genre]);
             assert.deepEqual([v.bg, v.fg, v.genre], expected, what);
             assert.ok(!/atacante|display: none|--x:|--y:/.test(v.style), `CSS injetado no <style>: ${what}`);
         }
         // Without ESG: transparent genre.
         fakeCore.getServiceSLS = () => ({});
-        assert.equal(styleVars(await page('/btpapp')).genre, 'transparent');
+        assert.equal(styleVars(await page('/bootstrap-application')).genre, 'transparent');
     } finally {
         fakeCore.getServiceSLS = slsOrig;
         services.delete('urn:cores');
@@ -341,7 +348,7 @@ test('selectService e selectProfile: o id vai codificado na query e chega inteir
     fakeCore.setCurrentService = id => { got.push(id); };
     fakeCore.setCurrentUser = async id => { got.push(id); };
     try {
-        for (const [route, fn] of [['/appcat', 'selectService'], ['/prfchs', 'selectProfile']]) {
+        for (const [route, fn] of [['/application-catalog', 'selectService'], ['/profile-manager', 'selectProfile']]) {
             const html = await page(route);
             for (const id of ids) {
                 const urls = selectUrls(html, fn, id);

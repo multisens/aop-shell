@@ -29,7 +29,7 @@ app.set('views', 'src/views');
 app.use(corsHeaders);
 
 app.use(core.GUI.profile_chooser, profileChooser);
-app.use('/profile', profileManager);
+app.use(core.GUI.profile_chooser, profileManager);
 app.use(core.GUI.app_catalogue, applicationCatalog);
 app.use(core.GUI.bootstrap_app, bootstrapApplication);
 app.use('/', graphicOverlays);

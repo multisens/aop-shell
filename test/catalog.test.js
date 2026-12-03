@@ -37,8 +37,7 @@ function stub(rel, exports) {
 }
 stub('redis-client', fakeRedis);
 stub('core', {
-    GUI: { app_catalogue: '/appcat', profile_chooser: '/prfchs', profile_creator: '/profile/create', bootstrap_app: '/btpapp' },
-    getUserData: () => ({ name: 'Maria', avatar: null }),
+    GUI: { app_catalogue: '/application-catalog', profile_chooser: '/profile-manager', profile_creator: '/profile-manager/new', bootstrap_app: '/bootstrap-application' },
     getCurrentUser: () => 'u1',
 });
 
@@ -92,11 +91,11 @@ test('conjunto da versao anterior (WRONGTYPE) conta como vazio', async () => {
 // --- Application Catalog screen ----------------------------------------------
 async function pagina() {
     const app = express();
-    app.use('/appcat', catalogRouter);
+    app.use('/application-catalog', catalogRouter);
     app.use(platformErrorHandler);
     const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     try {
-        const res = await fetch(`http://127.0.0.1:${server.address().port}/appcat`);
+        const res = await fetch(`http://127.0.0.1:${server.address().port}/application-catalog`);
         return { status: res.status, body: await res.text() };
     } finally { await new Promise(r => server.close(r)); }
 }

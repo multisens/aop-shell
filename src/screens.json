@@ -1,0 +1,6 @@
+{
+    "profileManager": "/profile-manager",
+    "profileManagerNew": "/profile-manager/new",
+    "applicationCatalog": "/application-catalog",
+    "bootstrapApplication": "/bootstrap-application"
+}

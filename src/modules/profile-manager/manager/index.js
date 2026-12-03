@@ -8,7 +8,7 @@ const service = require('../service');
 const { avatarList } = require('../avatar');
 const router = express.Router();
 
-router.get('/create', async (req, res) => {
+router.get('/new', async (req, res) => {
     const html = await ejs.renderFile(path.join(__dirname, 'view.ejs'), {
         avatars: await avatarList(),
     });
@@ -28,7 +28,6 @@ router.post('/create', async (req, res) => {
         }
         throw err;
     }
-    await core.refreshUserData();
     res.status(201).json(result);
 });
 

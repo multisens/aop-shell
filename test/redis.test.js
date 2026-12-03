@@ -97,10 +97,9 @@ function stub(rel, exports) {
     require.cache[file] = m;
 }
 stub('redis-client', fakeRedis);
-const refreshed = [];
 // Ids passed to core.profileRemoved.
 const removidos = [];
-stub('core', { refreshUserData: async () => { refreshed.push(1); }, profileRemoved: id => { removidos.push(id); } });
+stub('core', { profileRemoved: id => { removidos.push(id); } });
 
 const profiles = require('../src/modules/profile-manager/service');
 const managerRouter = require('../src/modules/profile-manager/manager');
@@ -213,10 +212,10 @@ test('touchLastAccess grava so em perfil existente (sem hash fantasma)', async (
 });
 
 // --- profile creation route --------------------------------------------------
-test('POST /profile/create: dado invalido 400; Redis fora 404 {error:200}; ok 201', async () => {
+test('POST /profile-manager/create: dado invalido 400; Redis fora 404 {error:200}; ok 201', async () => {
     store.clear();
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const post = body => fetch(`${base}/profile/create`, {
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const post = body => fetch(`${base}/profile-manager/create`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
 
@@ -233,10 +232,8 @@ test('POST /profile/create: dado invalido 400; Redis fora 404 {error:200}; ok 20
             assert.match(j.description, /indisponivel/);
         } finally { down = false; }
 
-        const before = refreshed.length;
         r = await post({ nickname: 'Novo' });
         assert.equal(r.status, 201);
-        assert.equal(refreshed.length, before + 1);
     });
 });
 
@@ -303,10 +300,10 @@ test('limite de cinco: a recusa da funcao que grava vira ValidationError com a m
     assert.match(user.id, UUID_RE);
 });
 
-test('POST /profile/create: idioma ou visibilidade fora do esquema 400 (antes de gravar); recusa da funcao 404 {error:200}', async () => {
+test('POST /profile-manager/create: idioma ou visibilidade fora do esquema 400 (antes de gravar); recusa da funcao 404 {error:200}', async () => {
     store.clear();
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const post = body => fetch(`${base}/profile/create`, {
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const post = body => fetch(`${base}/profile-manager/create`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
         fcalls.length = 0;
@@ -362,8 +359,8 @@ test('createProfile grava o nome da imagem do conjunto no campo avatar', async (
     assert.equal(hashOfCall(fcalls[0]).avatar, AVATAR, 'campo avatar gravado no Redis = nome da imagem');
 
     // Through the route: the response carries the name.
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const r = await fetch(`${base}/profile/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const r = await fetch(`${base}/profile-manager/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nickname: 'Rota', avatar: AVATAR }) });
         assert.equal(r.status, 201);
         assert.equal((await r.json()).user.avatar, AVATAR);
@@ -380,7 +377,7 @@ test('avatar ausente: perfil sem avatar', async () => {
     }
 });
 
-test('avatar fora do conjunto: ValidationError, nada gravado; POST /profile/create responde 400', async () => {
+test('avatar fora do conjunto: ValidationError, nada gravado; POST /profile-manager/create responde 400', async () => {
     store.clear();
     imagemDoConjunto(AVATAR);
     for (const avatar of ['blue.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>', 'a.png', 42, ['green.svg']]) {
@@ -388,15 +385,15 @@ test('avatar fora do conjunto: ValidationError, nada gravado; POST /profile/crea
         await assert.rejects(profiles.createProfile({ nickname: 'Fora', avatar }), profiles.ValidationError, JSON.stringify(avatar));
         assert.deepEqual(fcalls, [], JSON.stringify(avatar));
     }
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const r = await fetch(`${base}/profile/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const r = await fetch(`${base}/profile-manager/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ nickname: 'Fora', avatar: 'blue.svg' }) });
         assert.equal(r.status, 400);
         assert.equal((await r.json()).error, 'avatar deve ser uma das imagens do conjunto de avatares');
     });
 });
 
-test('o sexto perfil e recusado pela funcao; POST /profile/create responde 400 com a mensagem', async () => {
+test('o sexto perfil e recusado pela funcao; POST /profile-manager/create responde 400 com a mensagem', async () => {
     store.clear();
     fcalls.length = 0;
     const idx = new Set();
@@ -405,8 +402,8 @@ test('o sexto perfil e recusado pela funcao; POST /profile/create responde 400 c
         store.set(`user:${perfil(i)}`, { nickname: `P${i}`, lastAccess: String(1000 + i) });
     }
     store.set('users:index', idx);
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const r = await fetch(`${base}/profile/create`, {
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const r = await fetch(`${base}/profile-manager/create`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nickname: 'Sexto' }),
         });
         assert.equal(r.status, 400);
@@ -478,12 +475,12 @@ test('com cinco perfis, remover um permite criar outro', async () => {
     assert.ok(setOf('users:index').has(user.id));
 });
 
-test('POST /profile/remove: 400 com a mensagem (perfil unico, inexistente); Redis fora 404 {error:200}; ok 200 e core.profileRemoved', async () => {
+test('POST /profile-manager/remove: 400 com a mensagem (perfil unico, inexistente); Redis fora 404 {error:200}; ok 200 e core.profileRemoved', async () => {
     store.clear();
     removidos.length = 0;
     perfilNoDuble(UM);
-    await withApp(app => app.use('/profile', managerRouter), async base => {
-        const post = body => fetch(`${base}/profile/remove`, {
+    await withApp(app => app.use('/profile-manager', managerRouter), async base => {
+        const post = body => fetch(`${base}/profile-manager/remove`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
         });
         let r = await post({ id: UM });

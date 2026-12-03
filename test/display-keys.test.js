@@ -155,7 +155,7 @@ function platformScreen(cancel) {
 
 test('tela da plataforma na camada de interface: Escape vai como BrowserBack; nao cancelado, a plataforma faz o Escape', () => {
     const screen = platformScreen(false);
-    const p = page('', { src: '/prfchs', document: screen.document });
+    const p = page('', { src: '/profile-manager', document: screen.document });
     p.press('Escape');
     p.press('ContextMenu');
     p.press('a');
@@ -165,7 +165,7 @@ test('tela da plataforma na camada de interface: Escape vai como BrowserBack; na
 
 test('tela da plataforma que cancela o Back: nada vai a plataforma', () => {
     const screen = platformScreen(true);
-    const p = page('', { src: '/prfchs', document: screen.document });
+    const p = page('', { src: '/profile-manager', document: screen.document });
     p.press('Escape');
     assert.deepEqual(screen.received, ['BrowserBack']);
     assert.deepEqual(p.fetched, []);

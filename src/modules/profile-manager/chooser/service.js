@@ -1,6 +1,6 @@
-const core = require('../../../core');
+const profiles = require('../service');
 const { avatarHtml } = require('../avatar');
-// nickname and id come from POST /profile/create and are escaped: the view
+// nickname and id come from POST /profile-manager/create and are escaped: the view
 // shows this HTML with <%- %>.
 const { escapeHtml } = require('../../../html');
 
@@ -15,7 +15,7 @@ const NEW_AVATAR_SVG =
 // The cards of the registered profiles and the card of a new profile, with
 // the navigation between them.
 async function cards() {
-    const users = core.getUserList();
+    const users = await profiles.listProfiles();
     const count = users.length;
     // The only registered profile cannot be removed: no option.
     const removable = count > 1;

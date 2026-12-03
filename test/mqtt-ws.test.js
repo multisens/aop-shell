@@ -276,7 +276,7 @@ test('pagina da TV (GET /): conecta o MQTT na propria origem, em /mqtt, sem port
     const m = new Module(coreFile);
     m.filename = coreFile;
     m.loaded = true;
-    m.exports = { GUI: { profile_chooser: '/prfchs' }, setDisplayGui() {}, openServiceInfo: async () => undefined };
+    m.exports = { GUI: { profile_chooser: '/profile-manager' }, setDisplayGui() {}, openServiceInfo: async () => undefined };
     require.cache[coreFile] = m;
     const router = require('../src/modules/graphic-overlays');
 

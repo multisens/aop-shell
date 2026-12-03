@@ -1,5 +1,5 @@
 // Server HTML with data from outside the platform (BAM of the broadcaster,
-// profile of POST /profile/create), which the views show with <%- %>: text
+// profile of POST /profile-manager/create), which the views show with <%- %>: text
 // and attributes are escaped; SVG goes in
 // <img src="data:image/svg+xml;base64,...">, where the browser runs no
 // script and loads no external resource (Table 6: "Secure static mode SVG

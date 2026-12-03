@@ -17,7 +17,7 @@ const chosen = [];
 let entry;
 const coreFile = require.resolve('../src/core');
 const fakeCore = {
-    GUI: { bootstrap_app: '/btpapp' },
+    GUI: { bootstrap_app: '/bootstrap-application' },
     getCurrentService: () => entry,
     playInitialMedia: (url) => chosen.push(['initial', url]),
     playSignaledMedia: () => chosen.push(['signaled']),
@@ -77,7 +77,7 @@ test('HLS no initialMediaURL so na configuracao Broadband: no Broadcast, recusad
     assert.deepEqual(chosen.at(-1), ['initial', 'http://x.test/a.mpd']);
 });
 
-test('as rotas de lancamento: /btpapp recusa initialMediaURL fora da forma; /appcat/select o repassa', async () => {
+test('as rotas de lancamento: /bootstrap-application recusa initialMediaURL fora da forma; /application-catalog/select o repassa', async () => {
     const displayed = [];
     fakeCore.setDisplayGui = (gui) => displayed.push(gui);
     fakeCore.setCurrentService = async () => undefined;
@@ -88,21 +88,21 @@ test('as rotas de lancamento: /btpapp recusa initialMediaURL fora da forma; /app
     c.exports = {};
     require.cache[catalogFile] = c;
     const app = express();
-    app.use('/btpapp', require('../src/modules/bootstrap-application'));
-    app.use('/appcat', require('../src/modules/application-catalog'));
+    app.use('/bootstrap-application', require('../src/modules/bootstrap-application'));
+    app.use('/application-catalog', require('../src/modules/application-catalog'));
     const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     const base = `http://127.0.0.1:${server.address().port}`;
     try {
-        const refused = await fetch(`${base}/btpapp?initialMediaURL=${encodeURIComponent('http://x.test/a.mp4')}`);
+        const refused = await fetch(`${base}/bootstrap-application?initialMediaURL=${encodeURIComponent('http://x.test/a.mp4')}`);
         assert.equal(refused.status, 400);
         assert.match(refused.headers.get('content-type'), /^text\/plain/);
 
-        const select = await fetch(`${base}/appcat/select?id=urn%3As%3A1001&initialMediaURL=${encodeURIComponent(HLS)}`);
+        const select = await fetch(`${base}/application-catalog/select?id=urn%3As%3A1001&initialMediaURL=${encodeURIComponent(HLS)}`);
         assert.equal(select.status, 200);
-        assert.deepEqual(displayed, [`/btpapp?initialMediaURL=${encodeURIComponent(HLS)}`]);
-        await fetch(`${base}/appcat/select?id=urn%3As%3A1001`);
-        assert.deepEqual(displayed.at(-1), '/btpapp');
-        const twice = await fetch(`${base}/appcat/select?id=x&initialMediaURL=a&initialMediaURL=b`);
+        assert.deepEqual(displayed, [`/bootstrap-application?initialMediaURL=${encodeURIComponent(HLS)}`]);
+        await fetch(`${base}/application-catalog/select?id=urn%3As%3A1001`);
+        assert.deepEqual(displayed.at(-1), '/bootstrap-application');
+        const twice = await fetch(`${base}/application-catalog/select?id=x&initialMediaURL=a&initialMediaURL=b`);
         assert.equal(twice.status, 400);
     } finally {
         await new Promise((r) => server.close(r));

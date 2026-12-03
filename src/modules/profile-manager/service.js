@@ -161,6 +161,21 @@ async function createProfile(userData) {
     return { user: { ...newUser, accessConsent } };
 }
 
+// The registered profiles, { id, name, avatar }, read from storage at each
+// call, all of them, without the visibility filter. A Redis failure
+// rejects.
+async function listProfiles() {
+    const ids = await redis.smembers('users:index');
+    return Promise.all(ids.map(profileOf));
+}
+
+// The profile { id, name, avatar } read from storage; a profile that is
+// not stored has the id as name and no avatar. A Redis failure rejects.
+async function profileOf(id) {
+    const stored = await redis.hgetall(`user:${id}`);
+    return { id, name: stored.nickname || id, avatar: stored.avatar || null };
+}
+
 // Base without profiles: a default profile with the defaults of Table 7
 // (optional and conditional attributes absent) and no visibility; null if
 // there was already a profile.
@@ -230,4 +245,12 @@ async function runAfter(previous, fn) {
     return fn();
 }
 
-module.exports = { createProfile, ensureDefaultProfile, removeProfile, touchLastAccess, ValidationError };
+module.exports = {
+    createProfile,
+    ensureDefaultProfile,
+    listProfiles,
+    profileOf,
+    removeProfile,
+    touchLastAccess,
+    ValidationError,
+};

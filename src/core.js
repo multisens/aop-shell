@@ -1,6 +1,7 @@
 require('dotenv').config();
 const mqtt = require('mqtt');
 const logger = require('./logger');
+const SCREENS = require('./screens.json');
 const redis = require('./redis-client');
 const redisFunctions = require('./redis-functions');
 const profiles = require('./modules/profile-manager/service');
@@ -19,11 +20,13 @@ const MEDIA_SOURCE = {
     signaled: 'signaled',
 };
 
+// The screens of the interface layer, each at the URL of the component it
+// implements.
 const GUI = {
-    app_catalogue: '/appcat',
-    profile_chooser: '/prfchs',
-    profile_creator: '/profile/create',
-    bootstrap_app: '/btpapp',
+    app_catalogue: SCREENS.applicationCatalog,
+    profile_chooser: SCREENS.profileManager,
+    profile_creator: SCREENS.profileManagerNew,
+    bootstrap_app: SCREENS.bootstrapApplication,
 };
 
 const TOPICS = {
@@ -53,7 +56,6 @@ const DATA = {
     // the Bootstrap Application.
     graphicsApp: null,
     currentUser: '',
-    users: [],
     // globalServiceId of the service in use, and its entry in the
     // Application Catalog: { serviceContextId, bam, serviceId, bsid,
     // configuration }, serviceId being the key of the SLS topics and
@@ -135,10 +137,6 @@ function getCurrentUser() {
 // chooser; the removal goes to aop/removedUser, and the platform goes back
 // to the profile chooser. A Redis failure rejects.
 async function profileRemoved(uid) {
-    const index = DATA.users.findIndex((user) => user.id === uid);
-    if (index >= 0) {
-        DATA.users.splice(index, 1);
-    }
     if (uid === DATA.currentUser) {
         await redisFunctions.sessionUser('');
         DATA.currentUser = '';
@@ -146,14 +144,6 @@ async function profileRemoved(uid) {
     }
     client.publish(TOPICS.removed_user, uid);
     setDisplayGui(GUI.profile_chooser);
-}
-
-function getUserData(uid) {
-    return DATA.users.find((user) => user.id === String(uid)) || {};
-}
-
-function getUserList() {
-    return DATA.users;
 }
 
 // sid is the globalServiceId. The session (Table C.8) is written before
@@ -226,33 +216,15 @@ function openBootstrapInfo() {
     setDisplayGui(`${GUI.bootstrap_app}?mode=info`);
 }
 
-// Profiles read directly from storage, all of them, without the visibility
-// filter. A base without profiles gets the default profile. A Redis failure
-// rejects.
-async function refreshUserData() {
-    let ids = await redis.smembers('users:index');
-    if (ids.length === 0) {
-        await profiles.ensureDefaultProfile();
-        ids = await redis.smembers('users:index');
-    }
-
-    const details = await Promise.all(ids.map(async (id) => {
-        const stored = await redis.hgetall(`user:${id}`);
-        return { id, name: stored.nickname || stored.name || id, avatar: stored.avatar || null };
-    }));
-
-    DATA.users.length = 0;
-    details.forEach((user) => DATA.users.push(user));
-    logger.info(`Loaded ${DATA.users.length} users from Redis`);
-}
-
-// Boot and MQTT path: retries and logs. Without a current profile, the
-// first one; after that, only the choice in the chooser sets it.
+// Boot and MQTT path: a base without profiles gets the default profile, and
+// without a current profile, the first one is; after that, only the choice
+// in the chooser sets it. Retries and logs.
 async function loadUserData(attempt = 1) {
     try {
-        await refreshUserData();
-        if (DATA.users.length > 0 && !DATA.currentUser) {
-            await setCurrentUser(DATA.users[0].id);
+        await profiles.ensureDefaultProfile();
+        const registered = await profiles.listProfiles();
+        if (registered.length > 0 && !DATA.currentUser) {
+            await setCurrentUser(registered[0].id);
         }
     } catch (err) {
         // Redis may be slow to start: retry, with backoff.
@@ -444,8 +416,6 @@ module.exports = {
     setCurrentUser,
     getCurrentUser,
     profileRemoved,
-    getUserData,
-    getUserList,
     setCurrentService,
     unsetCurrentService,
     getCurrentService,
@@ -457,5 +427,4 @@ module.exports = {
     openServiceInfo,
     closeComponentScreen,
     loadUserData,
-    refreshUserData,
 };

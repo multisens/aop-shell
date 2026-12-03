@@ -679,7 +679,7 @@
 
             // Profile creation belongs to the platform (POST on its own
             // origin).
-            fetch('/profile/create', {
+            fetch('/profile-manager/create', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(newProfile)
@@ -693,7 +693,7 @@
                     throw new Error(msg || ('HTTP ' + response.status));
                 }
                 alert('Perfil criado com sucesso!');
-                window.location.href = '/prfchs';
+                window.location.href = '/profile-manager';
             })
             .catch(error => {
                 console.error('Erro:', error);
@@ -815,7 +815,7 @@
 
             if (e.key === 'BrowserBack') {
                 e.preventDefault();
-                window.location.href = '/prfchs';
+                window.location.href = '/profile-manager';
                 return;
             }
 

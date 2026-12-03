@@ -109,6 +109,7 @@ after(() => {
     console.error = realError;
 });
 const core = require('../src/core');
+const profiles = require('../src/modules/profile-manager/service');
 const bootstrap = require('../src/modules/bootstrap-application/service');
 fakeMqtt.emit('connect');
 
@@ -143,8 +144,10 @@ test('hostLabel: so o que esta no dominio das aplicacoes; porta e caixa nao impo
 
 // --- current profile (core) --------------------------------------------------
 test('boot com a base sem perfil: o gestor cria o perfil padrao (Viewer 1, id UUID), que vira o perfil corrente', async () => {
-    await waitUntil(() => core.getUserList().length === 1 && core.getCurrentUser() !== '');
-    const [u] = core.getUserList();
+    await waitUntil(() => core.getCurrentUser() !== '');
+    const registered = await profiles.listProfiles();
+    assert.equal(registered.length, 1);
+    const [u] = registered;
     assert.equal(u.name, 'Viewer 1');
     assert.match(u.id, UUID_RE);
     assert.equal(core.getCurrentUser(), u.id);
@@ -160,8 +163,7 @@ test('remocao do perfil corrente: aop/currentUser vazio (retido), aop/removedUse
     const C = '9d8c7b6a-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
     addProfile(B, 'B');
     addProfile(C, 'C');
-    await core.refreshUserData();
-    assert.equal(core.getUserList().length, 3);
+    assert.equal((await profiles.listProfiles()).length, 3);
 
     // Storage no longer has the profile (tv30_profile_remove) when the core is
     // told.
@@ -171,17 +173,11 @@ test('remocao do perfil corrente: aop/currentUser vazio (retido), aop/removedUse
     assert.deepEqual(published.slice(n0), [
         ['aop/currentUser', '', true],
         ['aop/removedUser', current, false],
-        ['aop/display/layers/rxgui', '/prfchs', false],
+        ['aop/display/layers/rxgui', '/profile-manager', false],
     ]);
     assert.equal(core.getCurrentUser(), '');
     assert.equal(store.get('session:current-user'), '');
-    assert.deepEqual(core.getUserList().map(u => u.id).sort(), [B, C].sort());
-
-    // The chooser reloads the profiles without choosing one by itself.
-    n0 = published.length;
-    await core.refreshUserData();
-    assert.equal(core.getCurrentUser(), '');
-    assert.deepEqual(published.slice(n0).filter(([t]) => t === 'aop/currentUser'), []);
+    assert.deepEqual((await profiles.listProfiles()).map(u => u.id).sort(), [B, C].sort());
 
     await core.setCurrentUser(B);
     assert.deepEqual(published.at(-1), ['aop/currentUser', B, true]);
@@ -190,9 +186,9 @@ test('remocao do perfil corrente: aop/currentUser vazio (retido), aop/removedUse
     removeProfile(C);
     n0 = published.length;
     await core.profileRemoved(C);
-    assert.deepEqual(published.slice(n0), [['aop/removedUser', C, false], ['aop/display/layers/rxgui', '/prfchs', false]]);
+    assert.deepEqual(published.slice(n0), [['aop/removedUser', C, false], ['aop/display/layers/rxgui', '/profile-manager', false]]);
     assert.equal(core.getCurrentUser(), B);
-    assert.deepEqual(core.getUserList().map(u => u.id), [B]);
+    assert.deepEqual((await profiles.listProfiles()).map(u => u.id), [B]);
 });
 
 test('aplicacao do gerente de ciclo de vida: substitui a Bootstrap, com o video em tela cheia', async () => {
@@ -217,7 +213,7 @@ test('Esc com a aplicacao: pede o fim ao gerente, sem mexer na camada; o fim tra
     assert.deepEqual(published.slice(n0), [[END_REQUEST, JSON.stringify({ serviceContextId: SID, appId: APP.appId }), false]]);
     graphicsApp(null);
     assert.equal(lastGraphics(), '');
-    assert.deepEqual(lastOf('aop/display/layers/rxgui'), ['aop/display/layers/rxgui', '/btpapp?mode=info', false]);
+    assert.deepEqual(lastOf('aop/display/layers/rxgui'), ['aop/display/layers/rxgui', '/bootstrap-application?mode=info', false]);
 });
 
 test('Esc sem aplicacao: so as informacoes da Bootstrap; a Bootstrap em tela cheia so esconde as informacoes', () => {

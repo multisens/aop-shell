@@ -225,7 +225,7 @@
             function removeProfile() {
                 if (!pendingRemoval || pendingRemoval.sent) return;
                 pendingRemoval.sent = true;
-                fetch('/profile/remove', {
+                fetch('/profile-manager/remove', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ id: pendingRemoval.id })
