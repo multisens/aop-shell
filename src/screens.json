@@ -5,5 +5,6 @@
     "applicationCatalog": "/application-catalog",
     "bootstrapApplication": "/bootstrap-application",
     "epg": "/epg",
-    "ecg": "/ecg"
+    "ecg": "/ecg",
+    "accessPanel": "/access-panel"
 }

@@ -1,5 +1,6 @@
 // The menu of the screens of the platform: the Application Catalog, the
-// program guide (EPG) and the content guide (ECG).
+// program guide (EPG), the content guide (ECG) and the history of
+// authorizations.
 import { IoMenu } from 'react-icons/io5';
 import Focusable from './focusable.jsx';
 
@@ -7,6 +8,7 @@ export const MENU_ITEMS = [
     { id: 'menu-catalog', label: 'Catálogo de apps' },
     { id: 'menu-epg', label: 'Guia de programação' },
     { id: 'menu-ecg', label: 'Guia de conteúdos' },
+    { id: 'menu-access-panel', label: 'Autorizações' },
 ];
 
 // current: the id of the item of the screen; focused: the id with the focus.

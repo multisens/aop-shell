@@ -29,6 +29,7 @@ const GUI = {
     bootstrap_app: SCREENS.bootstrapApplication,
     epg: SCREENS.epg,
     ecg: SCREENS.ecg,
+    access_panel: SCREENS.accessPanel,
 };
 
 const TOPICS = {
@@ -43,6 +44,7 @@ const TOPICS = {
     media: 'tlm/media',
     graphics_application: 'aop/application-lifecycle-manager/graphics-application',
     end_request: 'aop/application-lifecycle-manager/end-request',
+    client_blocked: 'aop/access-panel/client-blocked',
 };
 
 const DATA = {
@@ -109,6 +111,13 @@ function closeComponentScreen() {
     }
     setDisplayGui(DATA.rxgui.previous);
     return true;
+}
+
+// The client lost its authorization in the history of authorizations
+// (C.4.2.2): tv3ws releases its resources (C.4.4). Published after the
+// write in storage.
+function announceClientBlocked(clientId) {
+    client.publish(TOPICS.client_blocked, clientId);
 }
 
 // Goes back to the screen before the one on the interface layer.
@@ -441,6 +450,7 @@ module.exports = {
     openServiceInfo,
     closeComponentScreen,
     showPreviousScreen,
+    announceClientBlocked,
     showProfileManager,
     loadUserData,
 };

@@ -34,6 +34,21 @@ async function profileRemove(id) {
     return Number(await fcall('tv30_profile_remove', [id]));
 }
 
+// The operations of aop-access-panel on the history of authorizations
+// (C.4.2.2): block, unblock (1 if unblocked, 0 for a client never
+// authorized) and remove the entry.
+function clientBlock(id) {
+    return fcall('tv30_client_block', [id]);
+}
+
+async function clientUnblock(id) {
+    return Number(await fcall('tv30_client_unblock', [id]));
+}
+
+function clientRemove(id) {
+    return fcall('tv30_client_remove', [id]);
+}
+
 // session:current-user; empty for no current user.
 function sessionUser(id) {
     return fcall('tv30_session_user', [id]);
@@ -68,6 +83,9 @@ function fieldPairs(fields) {
 }
 
 module.exports = {
+    clientBlock,
+    clientUnblock,
+    clientRemove,
     profileWrite,
     profileLimitOf,
     profileLastAccess,

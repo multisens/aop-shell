@@ -156,3 +156,23 @@ describe('guias', () => {
         expect(actions.at(-1)).toEqual(['service-guide/back', {}]);
     });
 });
+
+describe('historico de autorizacoes', () => {
+    test('autorizado: Bloquear e Apagar; recusado no primeiro pedido: so Apagar; Enter age e le de novo', async () => {
+        routes['access-panel/clients'] = [
+            { clientId: 'a', displayName: INJECTION, authorized: true, everAuthorized: true },
+            { clientId: 'c', displayName: 'Recusado', authorized: false, everAuthorized: false },
+        ];
+        const { default: AuthorizationHistory } = await import('./access-panel/authorization-history.jsx');
+        const view = await show(<AuthorizationHistory />, '/access-panel');
+        expect(view.container.textContent).toContain(INJECTION);
+        expect(view.container.querySelector('img[src="x"]')).toBeNull();
+        expect(view.container.querySelector('[id="block|a"]')).not.toBeNull();
+        expect(view.container.querySelector('[id="unblock|c"]')).toBeNull();
+        expect(view.container.querySelector('[id="remove|c"]')).not.toBeNull();
+        globalThis.fetch.mockClear();
+        await press('Enter');
+        expect(actions).toEqual([['access-panel/block', { clientId: 'a' }]]);
+        expect(globalThis.fetch).toHaveBeenCalledWith('/api/access-panel/clients');
+    });
+});

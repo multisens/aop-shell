@@ -7,6 +7,7 @@ import ApplicationCatalog from './screens/application-catalog/application-catalo
 import BootstrapApplication from './screens/bootstrap-application/bootstrap-application.jsx';
 import ProgramGuide from './screens/service-guide/program-guide.jsx';
 import ContentGuide from './screens/service-guide/content-guide.jsx';
+import AuthorizationHistory from './screens/access-panel/authorization-history.jsx';
 
 // The pages of the shell, one route each, at the URLs of src/screens.json.
 export default function App() {
@@ -19,6 +20,7 @@ export default function App() {
             <Route path={SCREENS.bootstrapApplication} element={<BootstrapApplication />} />
             <Route path={SCREENS.epg} element={<ProgramGuide />} />
             <Route path={SCREENS.ecg} element={<ContentGuide />} />
+            <Route path={SCREENS.accessPanel} element={<AuthorizationHistory />} />
         </Routes>
     );
 }

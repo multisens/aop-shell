@@ -12,6 +12,7 @@ const profileManager = require('./modules/profile-manager');
 const applicationCatalog = require('./modules/application-catalog');
 const bootstrapApplication = require('./modules/bootstrap-application');
 const serviceGuide = require('./modules/service-guide');
+const accessPanel = require('./modules/access-panel');
 
 // The screens of the interface layer, pages of the single-page application.
 const SCREEN_PAGES = [
@@ -21,6 +22,7 @@ const SCREEN_PAGES = [
     core.GUI.bootstrap_app,
     core.GUI.epg,
     core.GUI.ecg,
+    core.GUI.access_panel,
 ];
 
 function corsHeaders(req, res, next) {
@@ -43,6 +45,7 @@ app.use('/api/profile-manager', profileManager);
 app.use('/api/application-catalog', applicationCatalog);
 app.use('/api/bootstrap-application', bootstrapApplication.router);
 app.use('/api/service-guide', serviceGuide);
+app.use('/api/access-panel', accessPanel);
 app.use('/', graphicOverlays);
 
 // An exception in a route (e.g. Redis down) becomes 404 {error:200} (C.3.2).

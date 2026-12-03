@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
-    "test": "node --test test/redis.test.js test/app-hosts.test.js test/redis-writes.test.js test/mqtt-ws.test.js test/display-values.test.js test/catalog.test.js test/media.test.js test/interface-bridge.test.js && vitest run",
+    "test": "node --test test/redis.test.js test/app-hosts.test.js test/redis-writes.test.js test/mqtt-ws.test.js test/display-values.test.js test/access-panel.test.js test/catalog.test.js test/media.test.js test/interface-bridge.test.js && vitest run",
     "start": "node ./src/server.js",
     "dev": "nodemon --exec node src/server.js",
     "build": "vite build",
