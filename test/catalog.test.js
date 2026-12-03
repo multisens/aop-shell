@@ -88,33 +88,34 @@ test('conjunto da versao anterior (WRONGTYPE) conta como vazio', async () => {
     } finally { tipoErrado = false; }
 });
 
-// --- Application Catalog screen ----------------------------------------------
-async function pagina() {
+// --- route of the screen ------------------------------------------------------
+async function items() {
     const app = express();
-    app.use('/application-catalog', catalogRouter);
+    app.use('/api/application-catalog', catalogRouter);
     app.use(platformErrorHandler);
     const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     try {
-        const res = await fetch(`http://127.0.0.1:${server.address().port}/application-catalog`);
-        return { status: res.status, body: await res.text() };
+        const res = await fetch(`http://127.0.0.1:${server.address().port}/api/application-catalog/items`);
+        return { status: res.status, body: await res.json() };
     } finally { await new Promise(r => server.close(r)); }
 }
-const cartoes = html => [...html.matchAll(/selectParam="([^"]*)"/g)].map(m => m[1]);
 
-test('tela do catalogo: os itens em ordem; o agrupamento com a classe grouping e o numero de membros', async () => {
+test('itens do catalogo: em ordem; o agrupamento com os membros; o icone so como URL data:', async () => {
     anunciados = new Map([registro(32, 5, { groupedUnder: 31 }), registro(1, 1), registro(2, 2), registro(3, 3), registro(31, 4)]);
-    const r = await pagina();
+    const r = await items();
     assert.equal(r.status, 200);
-    assert.deepEqual(cartoes(r.body), [gsidOf(1), gsidOf(2), gsidOf(3), gsidOf(31)]);
-    assert.ok(r.body.includes('class="card grouping" data-members="2"'));
-    assert.ok(r.body.includes('<span>S1</span>'));
+    assert.deepEqual(r.body.map(i => i.serviceContextId), [gsidOf(1), gsidOf(2), gsidOf(3), gsidOf(31)]);
+    assert.deepEqual(r.body[3].members.map(m => m.serviceContextId), [gsidOf(31), gsidOf(32)]);
+    assert.equal(r.body[0].members, null);
+    assert.equal(r.body[0].appName, 'S1');
+    assert.match(r.body[0].appIcon, /^data:image\/svg\+xml;base64,/);
 });
 
-test('tela do catalogo: falha do Redis -> 404 {error:200}', async () => {
+test('itens do catalogo: falha do Redis -> 404 {error:200}', async () => {
     fora = true;
     try {
-        const r = await pagina();
+        const r = await items();
         assert.equal(r.status, 404);
-        assert.equal(JSON.parse(r.body).error, 200);
+        assert.equal(r.body.error, 200);
     } finally { fora = false; }
 });

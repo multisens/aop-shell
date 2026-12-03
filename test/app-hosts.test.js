@@ -203,7 +203,7 @@ test('aplicacao do gerente de ciclo de vida: substitui a Bootstrap, com o video 
 
 test('Bootstrap aberta depois da substituicao: toca a midia sem encolher o video da aplicacao', () => {
     const n0 = published.length;
-    bootstrap.openBootstrapApp('info', undefined);
+    bootstrap.showInformation();
     assert.ok(!published.slice(n0).some(([t]) => t === 'aop/display/layers/video/size'));
 });
 

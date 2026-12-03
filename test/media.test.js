@@ -60,25 +60,27 @@ test('initialMediaURL: URL HTTP absoluta de MPD ou M3U8; o resto e erro', () => 
     assert.throws(() => bootstrap.initialMediaParameter('http://x.test/a.mp4'), /neither/);
 });
 
-test('sem parametro, a midia sinalizada; com initialMediaURL, ele; no modo info, nada', () => {
+test('lancamento: sem parametro, a midia sinalizada; com initialMediaURL, ele; as informacoes nao mexem na midia', () => {
     reset('Broadband');
-    bootstrap.openBootstrapApp(undefined, undefined);
-    bootstrap.openBootstrapApp(undefined, HLS);
-    bootstrap.openBootstrapApp('info', HLS);
+    bootstrap.launch(undefined);
+    bootstrap.launch(HLS);
+    bootstrap.showInformation();
     assert.deepEqual(chosen, [['signaled'], ['initial', HLS]]);
 });
 
 test('HLS no initialMediaURL so na configuracao Broadband: no Broadcast, recusado com log, sem midia', () => {
     reset('Broadcast');
-    bootstrap.openBootstrapApp(undefined, HLS);
+    bootstrap.launch(HLS);
     assert.deepEqual(chosen, [['stop']]);
     assert.equal(logs.filter((l) => l.includes('HLS refused')).length, 1);
-    bootstrap.openBootstrapApp(undefined, 'http://x.test/a.mpd');
+    bootstrap.launch('http://x.test/a.mpd');
     assert.deepEqual(chosen.at(-1), ['initial', 'http://x.test/a.mpd']);
 });
 
-test('as rotas de lancamento: /bootstrap-application recusa initialMediaURL fora da forma; /application-catalog/select o repassa', async () => {
+test('as rotas de lancamento: a escolha do servico recusa initialMediaURL fora da forma, lanca a midia e abre a Bootstrap Application', async () => {
     const displayed = [];
+    fakeCore.GUI.profile_chooser = '/profile-manager';
+    fakeCore.GUI.app_catalogue = '/application-catalog';
     fakeCore.setDisplayGui = (gui) => displayed.push(gui);
     fakeCore.setCurrentService = async () => undefined;
     const catalogFile = require.resolve('../src/modules/application-catalog/catalog');
@@ -88,24 +90,33 @@ test('as rotas de lancamento: /bootstrap-application recusa initialMediaURL fora
     c.exports = {};
     require.cache[catalogFile] = c;
     const app = express();
-    app.use('/bootstrap-application', require('../src/modules/bootstrap-application'));
-    app.use('/application-catalog', require('../src/modules/application-catalog'));
+    app.use(express.json());
+    app.use('/api/bootstrap-application', require('../src/modules/bootstrap-application').router);
+    app.use('/api/application-catalog', require('../src/modules/application-catalog'));
     const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     const base = `http://127.0.0.1:${server.address().port}`;
+    const post = (route, body) => fetch(`${base}/api/${route}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     try {
-        const refused = await fetch(`${base}/bootstrap-application?initialMediaURL=${encodeURIComponent('http://x.test/a.mp4')}`);
+        const refused = await post('application-catalog/select', { id: 'urn:s:1001', initialMediaURL: 'http://x.test/a.mp4' });
         assert.equal(refused.status, 400);
-        assert.match(refused.headers.get('content-type'), /^text\/plain/);
+        assert.match((await refused.json()).error, /neither/);
+        assert.deepEqual(displayed, []);
 
-        const select = await fetch(`${base}/application-catalog/select?id=urn%3As%3A1001&initialMediaURL=${encodeURIComponent(HLS)}`);
+        reset('Broadband');
+        const select = await post('application-catalog/select', { id: 'urn:s:1001', initialMediaURL: HLS });
         assert.equal(select.status, 200);
-        assert.deepEqual(displayed, [`/bootstrap-application?initialMediaURL=${encodeURIComponent(HLS)}`]);
-        await fetch(`${base}/application-catalog/select?id=urn%3As%3A1001`);
-        assert.deepEqual(displayed.at(-1), '/bootstrap-application');
-        const twice = await fetch(`${base}/application-catalog/select?id=x&initialMediaURL=a&initialMediaURL=b`);
-        assert.equal(twice.status, 400);
+        assert.deepEqual(chosen, [['initial', HLS]]);
+        assert.deepEqual(displayed, ['/bootstrap-application']);
+        await post('application-catalog/select', { id: 'urn:s:1001' });
+        assert.deepEqual(chosen.at(-1), ['signaled']);
+
+        const opened = await post('bootstrap-application/open', {});
+        assert.equal(opened.status, 200);
+        assert.equal(chosen.length, 2, 'abrir a tela nao mexe na midia');
+        assert.equal((await post('application-catalog/select', { id: 'x', initialMediaURL: ['a', 'b'] })).status, 400);
+        assert.equal((await post('bootstrap-application/close', { screen: 'outra' })).status, 400);
     } finally {
         await new Promise((r) => server.close(r));
     }
 });
-

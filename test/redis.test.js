@@ -102,7 +102,7 @@ const removidos = [];
 stub('core', { profileRemoved: id => { removidos.push(id); } });
 
 const profiles = require('../src/modules/profile-manager/service');
-const managerRouter = require('../src/modules/profile-manager/manager');
+const managerRouter = require('../src/modules/profile-manager');
 
 // --- utilities ---------------------------------------------------------------
 async function closedPort() {
