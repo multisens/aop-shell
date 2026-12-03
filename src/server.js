@@ -8,10 +8,20 @@ const core = require('./core');
 const { platformErrorHandler } = require('./http-error');
 const spa = require('./spa');
 const graphicOverlays = require('./modules/graphic-overlays');
-const profileChooser = require('./modules/profile-manager/chooser');
-const profileManager = require('./modules/profile-manager/manager');
+const profileManager = require('./modules/profile-manager');
 const applicationCatalog = require('./modules/application-catalog');
 const bootstrapApplication = require('./modules/bootstrap-application');
+const serviceGuide = require('./modules/service-guide');
+
+// The screens of the interface layer, pages of the single-page application.
+const SCREEN_PAGES = [
+    core.GUI.profile_chooser,
+    core.GUI.profile_creator,
+    core.GUI.app_catalogue,
+    core.GUI.bootstrap_app,
+    core.GUI.epg,
+    core.GUI.ecg,
+];
 
 function corsHeaders(req, res, next) {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -26,14 +36,13 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(express.static('public'));
 app.use(express.static(spa.SPA_DIR, { index: false }));
-app.set('view engine', 'ejs');
-app.set('views', 'src/views');
 app.use(corsHeaders);
 
-app.use(core.GUI.profile_chooser, profileChooser);
-app.use(core.GUI.profile_chooser, profileManager);
-app.use(core.GUI.app_catalogue, applicationCatalog);
-app.use(core.GUI.bootstrap_app, bootstrapApplication);
+app.get(SCREEN_PAGES, spa.sendPage);
+app.use('/api/profile-manager', profileManager);
+app.use('/api/application-catalog', applicationCatalog);
+app.use('/api/bootstrap-application', bootstrapApplication.router);
+app.use('/api/service-guide', serviceGuide);
 app.use('/', graphicOverlays);
 
 // An exception in a route (e.g. Redis down) becomes 404 {error:200} (C.3.2).

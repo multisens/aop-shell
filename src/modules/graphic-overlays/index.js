@@ -17,8 +17,8 @@ const router = express.Router();
 // its own origin, on /mqtt (../../mqtt-ws.js).
 router.get(SCREENS.tvPage, spa.sendPage);
 
-router.get('/ready', (req, res) => {
-    core.setDisplayGui(core.GUI.profile_chooser);
+router.get('/ready', async (req, res) => {
+    await core.showProfileManager();
     res.status(200).send();
 });
 

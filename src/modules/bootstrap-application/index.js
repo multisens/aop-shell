@@ -1,48 +1,40 @@
-const ejs = require('ejs');
+// aop-bootstrap-application (ABNT NBR 25608, 8.4): the routes of its screen.
 const express = require('express');
-const path = require('path');
 const core = require('../../core');
-const logger = require('../../logger');
 const service = require('./service');
+
+// The screens the Bootstrap Application closes itself to open.
+const CLOSE_TO = {
+    'profile-manager': core.GUI.profile_chooser,
+    'application-catalog': core.GUI.app_catalogue,
+};
 
 const router = express.Router();
 
-// initialMediaURL (BpAFR-11) out of its form: 400, and nothing changes.
-router.get('/', async (req, res) => {
-    let initialMediaURL;
-    try {
-        initialMediaURL = service.initialMediaParameter(req.query.initialMediaURL);
-    } catch (err) {
-        logger.error(`[bootstrap] ${err.message}`);
-        res.status(400).type('text/plain').send(err.message);
+// The screen of the information of the current service: the video in its
+// area and the data of the BAM.
+router.post('/open', (req, res) => {
+    service.showInformation();
+    res.json(service.bootstrapAppData());
+});
+
+router.post('/close', async (req, res) => {
+    const screen = CLOSE_TO[req.body && req.body.screen];
+    if (screen === undefined) {
+        res.status(400).json({ error: 'screen deve ser profile-manager ou application-catalog' });
         return;
     }
-    service.openBootstrapApp(req.query.mode, initialMediaURL);
-
-    const html = await ejs.renderFile(path.join(__dirname, 'view.ejs'),
-        Object.assign({
-            profile: await service.profile(),
-            basepath: core.GUI.bootstrap_app
-        },
-        service.bootstrapAppData(),
-        service.esgData()
-    ));
-    res.send(html);
+    await service.closeBootstrapApp(screen);
+    res.json({});
 });
 
-router.get('/profile', async (req, res) => {
-    await service.closeBootstrapApp(core.GUI.profile_chooser);
-    res.status(200).send();
-});
-
-router.get('/appcat', async (req, res) => {
-    await service.closeBootstrapApp(core.GUI.app_catalogue);
-    res.status(200).send();
-});
-
-router.get('/fullscr', (req, res) => {
+router.post('/fullscreen', (req, res) => {
     service.fullscreen();
-    res.status(200).send();
+    res.json({});
 });
 
-module.exports = router;
+module.exports = {
+    router,
+    launch: service.launch,
+    initialMediaParameter: service.initialMediaParameter,
+};

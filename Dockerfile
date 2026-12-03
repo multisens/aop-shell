@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY vite.config.mjs tailwind.config.js postcss.config.js ./
-COPY src/screens.json ./src/screens.json
+COPY src/screens.json src/bootstrap-layout.json ./src/
 COPY web ./web
 RUN npm run build
 

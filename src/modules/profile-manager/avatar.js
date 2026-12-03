@@ -3,7 +3,7 @@
 // indicating the file with the graphical representation of the viewer
 // profile").
 const redis = require('../../redis-client');
-const { svgDataUri, imageHtml } = require('../../html');
+const { svgDataUri } = require('../../display-values');
 
 const AVATAR_KEY_PREFIX = 'avatar:';
 const SVG_TYPE = 'image/svg+xml';
@@ -21,7 +21,8 @@ function avatarKey(name) {
     return AVATAR_KEY_PREFIX + name;
 }
 
-// The images of the set, ordered by label: { name, label, svg }.
+// The images of the set, ordered by label: { name, label, image }, the
+// image as a data: URL.
 async function avatarList() {
     const names = [];
     let cursor = '0';
@@ -36,7 +37,7 @@ async function avatarList() {
     const avatars = [];
     for (const name of names) {
         const image = await redis.hgetall(avatarKey(name));
-        avatars.push({ name, label: image.label, svg: image.body });
+        avatars.push({ name, label: image.label, image: svgDataUri(image.body) });
     }
     avatars.sort((a, b) => a.label.localeCompare(b.label));
     return avatars;
@@ -47,24 +48,22 @@ async function avatarExists(name) {
     return exists === 1;
 }
 
-// <img class="avatar"> with the image of the set as a data: URL; without an
-// avatar, with a name outside the set or with an SVG refused by svgDataUri,
-// the default icon. Embedded, not served by a route of the AoP: a route
-// would serve the avatar of any profile without the restriction of Table
-// C.75, and the SVG opened as a document would run script on the origin of
-// the TV page.
-async function avatarHtml(name) {
-    let src = '';
+// The image of the avatar as a data: URL; without an avatar, with a name
+// outside the set or with an SVG refused by svgDataUri, the default icon.
+// Embedded, not served by a route of the AoP: a route would serve the
+// avatar of any profile without the restriction of Table C.75, and the SVG
+// opened as a document would run script on the origin of the TV page.
+async function avatarImage(name) {
     if (name) {
         const image = await redis.hgetall(avatarKey(name));
         if (image.type === SVG_TYPE) {
-            src = svgDataUri(image.body);
+            const source = svgDataUri(image.body);
+            if (source !== '') {
+                return source;
+            }
         }
     }
-    if (src === '') {
-        src = svgDataUri(DEFAULT_AVATAR_SVG);
-    }
-    return imageHtml(src, { class: 'avatar', alt: '' });
+    return svgDataUri(DEFAULT_AVATAR_SVG);
 }
 
-module.exports = { DEFAULT_AVATAR_SVG, avatarList, avatarExists, avatarHtml };
+module.exports = { avatarList, avatarExists, avatarImage };

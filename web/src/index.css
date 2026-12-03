@@ -1,3 +1,9 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* The screens are drawn for a 1920 x 1080 TV: the rem follows the window,
+   16px at that size, so that every screen keeps its proportions. */
+html {
+    font-size: min(calc(100vh / 67.5), calc(100vw / 120));
+}

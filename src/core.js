@@ -27,6 +27,8 @@ const GUI = {
     profile_chooser: SCREENS.profileManager,
     profile_creator: SCREENS.profileManagerNew,
     bootstrap_app: SCREENS.bootstrapApplication,
+    epg: SCREENS.epg,
+    ecg: SCREENS.ecg,
 };
 
 const TOPICS = {
@@ -107,6 +109,18 @@ function closeComponentScreen() {
     }
     setDisplayGui(DATA.rxgui.previous);
     return true;
+}
+
+// Goes back to the screen before the one on the interface layer.
+function showPreviousScreen() {
+    setDisplayGui(DATA.rxgui.previous);
+}
+
+// The profile chooser runs WITHOUT an active service: clears the retained
+// aop/currentService. A Redis failure rejects.
+async function showProfileManager() {
+    await unsetCurrentService();
+    setDisplayGui(GUI.profile_chooser);
 }
 
 // The media source of the Persistent Media Player; empty stops it.
@@ -426,5 +440,7 @@ module.exports = {
     getGraphicsApp,
     openServiceInfo,
     closeComponentScreen,
+    showPreviousScreen,
+    showProfileManager,
     loadUserData,
 };

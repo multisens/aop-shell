@@ -1,39 +1,36 @@
 const core = require('../../core');
 const logger = require('../../logger');
-const { avatarHtml } = require('../profile-manager/avatar');
-const profiles = require('../profile-manager/service');
-const { escapeHtml, svgImageHtml, cssHexColor } = require('../../html');
+const { svgImageSource, cssHexColor } = require('../../display-values');
+// The area of the video while the information of the service is on screen;
+// the screen leaves it transparent.
+const { video: VIDEO } = require('../../bootstrap-layout.json');
 
-// Colors of the <style> of the view: only the format passes (cssHexColor);
-// outside it, the palette of the other AoP screens. BAM, Table 6:
-// "Hexadecimal RGB color code with notation using a leading number sign (#)",
-// so #RRGGBB. The genre color, a field of the provisional SLS format of the
-// testbed: #RRGGBB or #RRGGBBAA.
+// Colors of the screen: only the format passes (cssHexColor); outside it,
+// the palette of the other screens. BAM, Table 6: "Hexadecimal RGB color
+// code with notation using a leading number sign (#)", so #RRGGBB.
 const DEFAULT_BACKGROUND_COLOR = '#282828';
 const DEFAULT_FOREGROUND_COLOR = '#c8c8c8';
-const DEFAULT_GENRE_COLOR = 'transparent';
-const INFO_MODE = 'info';
 const HTTP_PROTOCOLS = ['http:', 'https:'];
 const MPD_EXTENSION = '.mpd';
 const HLS_EXTENSION = '.m3u8';
 // SLT Service@configuration (ATSC A/331, 6.3) of a broadband service.
 const BROADBAND = 'Broadband';
 
-async function profile() {
-    const user = await profiles.profileOf(core.getCurrentUser());
-    return `<span>${escapeHtml(user.name || '')}</span>${await avatarHtml(user.avatar)}`;
+// BpAFR-07 and BpAFR-11: the Bootstrap Application of the current service
+// launched, when the service is chosen and before its screen loads: the
+// media plays, the initialMediaURL already checked (initialMediaParameter)
+// or the signaled one, and the video takes its area.
+function launch(initialMediaURL) {
+    playInitialMedia(initialMediaURL);
+    showInformation();
 }
 
-// initialMediaURL is the parameter of BpAFR-11, already checked
-// (initialMediaParameter), or undefined. A broadcaster application that
-// already replaced the Bootstrap Application keeps the video in full
-// screen.
-function openBootstrapApp(mode, initialMediaURL) {
-    if (mode !== INFO_MODE) {
-        playInitialMedia(initialMediaURL);
-    }
+// The information of the service on screen: the video in its area; a
+// broadcaster application that already replaced the Bootstrap Application
+// keeps the video in full screen.
+function showInformation() {
     if (core.getGraphicsApp() === null) {
-        core.setVideoSize('12%', '35%', '60%', '60%');
+        core.setVideoSize(VIDEO.top, VIDEO.left, VIDEO.width, VIDEO.height);
     }
 }
 
@@ -84,43 +81,18 @@ function playInitialMedia(initialMediaURL) {
     core.playInitialMedia(initialMediaURL);
 }
 
+// The data of the BAM of the current service the screen shows (BpAFR-06),
+// the icon as a data: URL.
 function bootstrapAppData() {
     const bam = core.getCurrentService().bam;
 
-    // appIconHtml (<img> with a data: URL) goes to <%- %>; the other fields
-    // to <%= %>, which escapes.
     return {
         appName: bam.appName,
-        appIconHtml: svgImageHtml(bam.appIcon, { alt: '' }, `appIcon do BAM de ${bam.globalServiceId}`),
+        appIcon: svgImageSource(bam.appIcon, `appIcon do BAM de ${bam.globalServiceId}`),
         appDescription: bam.appDescription || '',
         backgroundColor: cssHexColor(bam.backgroundColor, DEFAULT_BACKGROUND_COLOR),
         foregroundColor: cssHexColor(bam.foregroundColor, DEFAULT_FOREGROUND_COLOR),
     };
-}
-
-function esgData() {
-    try {
-        const esg = core.getServiceSLS().esg;
-        return {
-            validFrom: esg.Service.validFrom,
-            validTo: esg.Service.validTo,
-            contentName: esg.Service.Name.text,
-            contentDescription: esg.Service.Description.text,
-            genreColor: cssHexColor(esg.Service.Genre.color, DEFAULT_GENRE_COLOR, { alpha: true }),
-            genreTerm: esg.Service.Genre.term,
-            contentAdvisoryRatings: `media/rating/${esg.Service.ContentAdvisoryRatings}.png`,
-        };
-    } catch (error) {
-        return {
-            validFrom: '',
-            validTo: '',
-            contentName: '',
-            contentDescription: '',
-            genreColor: DEFAULT_GENRE_COLOR,
-            genreTerm: '',
-            contentAdvisoryRatings: '',
-        };
-    }
 }
 
 // A Redis failure rejects (unsetCurrentService).
@@ -148,11 +120,10 @@ function isHlsPlaylist(url) {
 }
 
 module.exports = {
-    profile,
-    openBootstrapApp,
+    launch,
+    showInformation,
     initialMediaParameter,
     bootstrapAppData,
-    esgData,
     closeBootstrapApp,
     fullscreen,
 };
