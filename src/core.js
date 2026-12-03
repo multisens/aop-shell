@@ -5,14 +5,19 @@ const redis = require('./redis-client');
 const redisFunctions = require('./redis-functions');
 const profiles = require('./modules/profile-manager/service');
 const catalog = require('./modules/application-catalog/catalog');
-const dashStreams = require('./modules/dash-streams');
 
 const MQTT_CLIENT_ID = 'aop-core';
 const MQTT_CONNECT_TIMEOUT_MS = 4000;
 const USER_LOAD_ATTEMPTS = 5;
 const USER_LOAD_STEP_MS = 2000;
-const MPD_FRAGMENT = 'mpd';
 const ABSOLUTE_URL = /^https?:\/\//;
+// Where the media of the Persistent Media Player comes from: the
+// initialMediaURL of the launch (BpAFR-11) or tlm/media (BpAFR-10).
+const MEDIA_SOURCE = {
+    none: '',
+    initial: 'initial',
+    signaled: 'signaled',
+};
 
 const GUI = {
     app_catalogue: '/appcat',
@@ -25,12 +30,12 @@ const TOPICS = {
     current_user: 'aop/currentUser',
     removed_user: 'aop/removedUser',
     current_service: 'aop/currentService',
-    sls_metadata: 'tlm/sls/+/#',
     gui_layer: 'aop/display/layers/rxgui',
     pmplayer_url: 'aop/display/layers/video/url',
     pmplayer_size: 'aop/display/layers/video/size',
     graphics_layer: 'aop/display/layers/graphics',
     tuned: 'tlm/tuned',
+    media: 'tlm/media',
     graphics_application: 'aop/application-lifecycle-manager/graphics-application',
     end_request: 'aop/application-lifecycle-manager/end-request',
 };
@@ -56,12 +61,17 @@ const DATA = {
     currentService: '',
     currentEntry: undefined,
     serviceMetadata: {},
+    // The media of the tuned service that aop-cc publishes, { serviceId,
+    // url }, or null; and where the played media comes from.
+    media: null,
+    mediaSource: MEDIA_SOURCE.none,
 };
 
 // Handler of each subscribed topic filter.
 const handlers = new Map([
     [TOPICS.current_user, loadCurrentUser],
     [TOPICS.current_service, loadCurrentService],
+    [TOPICS.media, loadMedia],
     [TOPICS.graphics_application, loadGraphicsApplication],
     [TOPICS.gui_layer, loadInterfaceScreen],
 ]);
@@ -164,11 +174,9 @@ async function setCurrentService(sid) {
     client.publish(TOPICS.current_service, serviceContextId, { retain: true });
     DATA.currentEntry = entry;
     if (!entry) {
-        logger.error(`[sls] ${DATA.currentService} is not in the Application Catalog: its SLS is not subscribed`);
+        logger.error(`[tuning] ${DATA.currentService} is not in the Application Catalog: it is not tuned`);
         return;
     }
-    dashStreams.select(entry.serviceId);
-    client.subscribe(slsFilter(entry.serviceId), { noLocal: true });
     publishTuning(entry, tunedAt);
 }
 
@@ -176,15 +184,12 @@ async function setCurrentService(sid) {
 // failure rejects, with nothing changed.
 async function unsetCurrentService() {
     await redisFunctions.sessionServiceClear();
-    if (DATA.currentEntry) {
-        client.unsubscribe(slsFilter(DATA.currentEntry.serviceId), { noLocal: true });
-    }
     client.publish(TOPICS.current_service, '', { retain: true });
     client.publish(TOPICS.tuned, '', { retain: true });
     DATA.currentService = '';
     DATA.currentEntry = undefined;
     DATA.serviceMetadata = {};
-    dashStreams.clear();
+    DATA.mediaSource = MEDIA_SOURCE.none;
 }
 
 // { serviceContextId, bam, serviceId, bsid, configuration } of the current
@@ -302,14 +307,51 @@ async function loadCurrentService(message) {
     }
 }
 
-// Of the SLS fragments, the MPD goes to aop-dash-streams; the others are
-// left to their consumers.
-function loadSLSMetadata(meta, topic) {
-    const parts = topic.split('/');
-    const fragment = parts.at(-1);
-    if (fragment === MPD_FRAGMENT) {
-        dashStreams.receive(parts[2], meta);
+// tlm/media: the media of the tuned service, which aop-cc publishes; it
+// plays when the signaled media was chosen. One that does not decode counts
+// as none.
+function loadMedia(message) {
+    DATA.media = null;
+    if (message) {
+        try {
+            DATA.media = JSON.parse(message);
+        } catch (err) {
+            logger.error(`[media] tlm/media ignored: ${err.message}`);
+        }
     }
+    if (DATA.mediaSource === MEDIA_SOURCE.signaled) {
+        setVideoURL(signaledMediaURL());
+    }
+}
+
+// BpAFR-11: the initialMediaURL of the launch plays, and tlm/media is not
+// followed.
+function playInitialMedia(url) {
+    DATA.mediaSource = MEDIA_SOURCE.initial;
+    setVideoURL(url);
+}
+
+// BpAFR-10: the media signaled for the current service plays, and follows
+// tlm/media.
+function playSignaledMedia() {
+    DATA.mediaSource = MEDIA_SOURCE.signaled;
+    setVideoURL(signaledMediaURL());
+}
+
+// No media plays.
+function stopMedia() {
+    DATA.mediaSource = MEDIA_SOURCE.none;
+    setVideoURL();
+}
+
+// The URL of tlm/media when it is of the current service; otherwise empty.
+function signaledMediaURL() {
+    const media = DATA.media;
+    const entry = DATA.currentEntry;
+    if (!media || !entry || media.serviceId !== entry.serviceId) {
+        return '';
+    }
+    return media.url;
 }
 
 // The application aop-application-lifecycle-manager put in the graphics
@@ -346,10 +388,6 @@ function onConnect() {
         client.subscribe(filter, { noLocal: true });
     });
 
-    // Topics of the current service: handled here, subscribed by
-    // setCurrentService.
-    handlers.set(TOPICS.sls_metadata, loadSLSMetadata);
-
     loadUserData();
 }
 
@@ -374,11 +412,6 @@ function sessionFields(serviceContextId, entry) {
         return { serviceContextId, serviceName: '', serviceId: '' };
     }
     return { serviceContextId, serviceName: entry.bam.appName || '', serviceId: String(entry.serviceId) };
-}
-
-// tlm/sls/<serviceId>/#.
-function slsFilter(serviceId) {
-    return TOPICS.sls_metadata.replace('+', String(serviceId));
 }
 
 // Whether a topic matches a subscription filter, with + and #.
@@ -417,6 +450,9 @@ module.exports = {
     unsetCurrentService,
     getCurrentService,
     getServiceSLS,
+    playInitialMedia,
+    playSignaledMedia,
+    stopMedia,
     getGraphicsApp,
     openServiceInfo,
     closeComponentScreen,

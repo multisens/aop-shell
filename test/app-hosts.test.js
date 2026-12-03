@@ -237,11 +237,6 @@ test('fim de aplicacao sem servico sintonizado: a camada esvazia e a Bootstrap n
     assert.deepEqual(published.slice(n0), [['aop/display/layers/graphics', '', false]]);
 });
 
-test('SLS do servico corrente: so a MPD vai a aop-dash-streams; a BALD nao e lida aqui', () => {
-    assert.doesNotThrow(() => fakeMqtt.emit('message', `tlm/sls/${SERVICE_ID}/mpd`, Buffer.from('<?xml version="1.0"?><MPD/>')));
-    assert.doesNotThrow(() => fakeMqtt.emit('message', `tlm/sls/${SERVICE_ID}/bald`, Buffer.from('<nao e json>')));
-    assert.deepEqual(core.getServiceSLS(), {});
-});
 
 test('servico corrente pelo catalogo que o aop-cc grava: a sessao da Tabela C.8, o serviceId do SLS, a configuration da SLT e a sintonia retida', async () => {
     const BAM = { globalServiceId: SID, appVersion: 1, appName: 'Users', appIcon: '<svg/>', bannerIcon: '<svg/>', backgroundColor: '#000000', foregroundColor: '#ffffff' };
@@ -254,7 +249,7 @@ test('servico corrente pelo catalogo que o aop-cc grava: a sessao da Tabela C.8,
     assert.equal(core.getCurrentService().bam.appName, 'Users');
     assert.equal(core.getCurrentService().serviceId, SERVICE_ID);
     assert.equal(core.getCurrentService().configuration, 'Broadband');
-    assert.deepEqual(subscribed.slice(-1), [`tlm/sls/${SERVICE_ID}/#`]);
+    assert.ok(!subscribed.some(f => f.startsWith('tlm/sls/')), 'a SLS nao e assinada pela casca');
     // The tuning, retained: the service, its RF channel and the instant.
     const tuned = published.filter(([t]) => t === 'tlm/tuned').at(-1);
     assert.equal(tuned[2], true);
@@ -265,8 +260,27 @@ test('servico corrente pelo catalogo que o aop-cc grava: a sessao da Tabela C.8,
     await core.unsetCurrentService();
     assert.equal(store.get('session:current-service-id'), '');
     assert.deepEqual(writes.at(-1), ['FCALL', 'tv30_session_service']);
-    assert.deepEqual(unsubscribed.slice(-1), [`tlm/sls/${SERVICE_ID}/#`]);
     assert.deepEqual(published.filter(([t]) => t === 'tlm/tuned').at(-1), ['tlm/tuned', '', true]);
+});
+
+test('midia do servico corrente: a sinalizada segue tlm/media, so a do servico corrente; o initialMediaURL nao a segue', async () => {
+    const VIDEO = 'aop/display/layers/video/url';
+    const media = url => Buffer.from(JSON.stringify({ serviceId: SERVICE_ID, url }));
+    store.set('services:announced', new Map([[SID, RECORD]]));
+    fakeMqtt.emit('message', 'tlm/media', Buffer.from(JSON.stringify({ serviceId: 9, url: 'http://x.test/outro.mpd' })));
+    await core.setCurrentService(SID);
+    core.playSignaledMedia();
+    assert.deepEqual(lastOf(VIDEO), [VIDEO, '', false], 'a midia publicada e de outro servico');
+    fakeMqtt.emit('message', 'tlm/media', media('http://x.test/a.mpd'));
+    assert.deepEqual(lastOf(VIDEO), [VIDEO, 'http://x.test/a.mpd', false]);
+    fakeMqtt.emit('message', 'tlm/media', media('http://apps.localhost:8081/dash/1001/mpd'));
+    assert.deepEqual(lastOf(VIDEO), [VIDEO, 'http://apps.localhost:8081/dash/1001/mpd', false]);
+    core.playInitialMedia('http://x.test/inicial.mpd');
+    fakeMqtt.emit('message', 'tlm/media', media('http://x.test/b.mpd'));
+    assert.deepEqual(lastOf(VIDEO), [VIDEO, 'http://x.test/inicial.mpd', false]);
+    core.stopMedia();
+    assert.deepEqual(lastOf(VIDEO), [VIDEO, '', false]);
+    await core.unsetCurrentService();
 });
 
 // --- helpers -----------------------------------------------------------------

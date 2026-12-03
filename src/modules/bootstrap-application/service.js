@@ -1,6 +1,5 @@
 const core = require('../../core');
 const logger = require('../../logger');
-const dashStreams = require('../dash-streams');
 const { avatarHtml } = require('../profile-manager/avatar');
 const { escapeHtml, svgImageHtml, cssHexColor } = require('../../html');
 
@@ -16,6 +15,8 @@ const INFO_MODE = 'info';
 const HTTP_PROTOCOLS = ['http:', 'https:'];
 const MPD_EXTENSION = '.mpd';
 const HLS_EXTENSION = '.m3u8';
+// SLT Service@configuration (ATSC A/331, 6.3) of a broadband service.
+const BROADBAND = 'Broadband';
 
 async function profile() {
     const user = core.getUserData(core.getCurrentUser());
@@ -60,38 +61,26 @@ function initialMediaParameter(value) {
     return value;
 }
 
-// BpAFR-10 and BpAFR-11: the initialMediaURL parameter; without it, the MPD
-// of the service, from its SLS; without the MPD, the first of
-// fallbackMediaURLs (Table 6) until the MPD arrives.
+// BpAFR-11 and BpAFR-10: the initialMediaURL parameter; without it, the
+// media that aop-cc signals for the service. An HLS playlist plays only in
+// the Broadband configuration: HLS is only broadband delivery (ABNT NBR
+// 25602, Annex C); refused, no media plays.
 function playInitialMedia(initialMediaURL) {
     const entry = core.getCurrentService();
     if (!entry) {
         return;
     }
-    if (initialMediaURL !== undefined) {
-        play(initialMediaURL, entry);
+    if (initialMediaURL === undefined) {
+        core.playSignaledMedia();
         return;
     }
-    const mpdUrl = dashStreams.mediaUrl(entry.serviceId);
-    if (mpdUrl !== undefined) {
-        core.setVideoURL(mpdUrl);
+    if (isHlsPlaylist(initialMediaURL) && entry.configuration !== BROADBAND) {
+        logger.error(`[media] HLS refused for ${entry.serviceContextId}, configuration ${entry.configuration}: `
+            + `${initialMediaURL}`);
+        core.stopMedia();
         return;
     }
-    dashStreams.onAvailable((url) => core.setVideoURL(url));
-    const fallback = (entry.bam.fallbackMediaURLs || [])[0];
-    if (fallback !== undefined) {
-        play(fallback, entry);
-    }
-}
-
-// An HLS playlist plays only in the Broadband configuration: HLS is only
-// broadband delivery (ABNT NBR 25602, Annex C).
-function play(url, entry) {
-    if (isHlsPlaylist(url) && entry.configuration !== dashStreams.BROADBAND) {
-        logger.error(`[media] HLS refused for ${entry.serviceContextId}, configuration ${entry.configuration}: ${url}`);
-        return;
-    }
-    core.setVideoURL(url);
+    core.playInitialMedia(initialMediaURL);
 }
 
 function bootstrapAppData() {

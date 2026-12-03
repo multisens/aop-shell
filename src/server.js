@@ -11,7 +11,6 @@ const profileChooser = require('./modules/profile-manager/chooser');
 const profileManager = require('./modules/profile-manager/manager');
 const applicationCatalog = require('./modules/application-catalog');
 const bootstrapApplication = require('./modules/bootstrap-application');
-const dashStreams = require('./modules/dash-streams');
 
 function corsHeaders(req, res, next) {
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -33,7 +32,6 @@ app.use(core.GUI.profile_chooser, profileChooser);
 app.use('/profile', profileManager);
 app.use(core.GUI.app_catalogue, applicationCatalog);
 app.use(core.GUI.bootstrap_app, bootstrapApplication);
-app.use(dashStreams.ROUTE, dashStreams.router);
 app.use('/', graphicOverlays);
 
 // An exception in a route (e.g. Redis down) becomes 404 {error:200} (C.3.2).
