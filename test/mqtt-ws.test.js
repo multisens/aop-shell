@@ -5,7 +5,6 @@
 const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('crypto');
-const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
@@ -269,15 +268,21 @@ test('broker fora do ar: o upgrade responde 502 e o AoP registra a falha', async
 });
 
 // --- the page ----------------------------------------------------------------
-test('pagina da TV (GET /): conecta o MQTT na propria origem, em /mqtt, sem porta do broker', async () => {
+test('pagina da TV (GET /): o documento da aplicacao de pagina unica; o MQTT dela, em /mqtt, e testado no vitest', async () => {
     // The module requires the core (real MQTT and Redis): a double with only
-    // what is used here.
+    // what is used here; and the document of dist/, by a double.
     const coreFile = require.resolve(path.join(__dirname, '..', 'src', 'core'));
     const m = new Module(coreFile);
     m.filename = coreFile;
     m.loaded = true;
     m.exports = { GUI: { profile_chooser: '/profile-manager' }, setDisplayGui() {}, openServiceInfo: async () => undefined };
     require.cache[coreFile] = m;
+    const spaFile = require.resolve(path.join(__dirname, '..', 'src', 'spa'));
+    const ms = new Module(spaFile);
+    ms.filename = spaFile;
+    ms.loaded = true;
+    ms.exports = { SPA_DIR: '', sendPage: (req, res) => res.send('<div id="root"></div>') };
+    require.cache[spaFile] = ms;
     const router = require('../src/modules/graphic-overlays');
 
     const app = express();
@@ -285,11 +290,5 @@ test('pagina da TV (GET /): conecta o MQTT na propria origem, em /mqtt, sem port
     const server = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     closers.push(() => new Promise(r => server.close(r)));
     const html = await (await fetch(`http://127.0.0.1:${server.address().port}/`)).text();
-    assert.ok(html.includes('<script src="/js/display.js"></script>'), 'a pagina carrega /js/display.js');
-    assert.doesNotMatch(html, /mqtt_ws_port|mqtt_host|:9001/);
-    const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'display.js'), 'utf8');
-    assert.ok(script.includes('mqtt.connect(`${scheme}://${window.location.host}/mqtt`'), 'conecta em ws(s)://<host da pagina>/mqtt');
-    assert.ok(script.includes("window.location.protocol === 'https:' ? 'wss' : 'ws'"));
-    assert.equal(script.split('mqtt.connect(').length - 1, 1, 'uma conexao MQTT so');
-    assert.doesNotMatch(script, /mqtt_ws_port|mqtt_host|:9001/);
+    assert.equal(html, '<div id="root"></div>');
 });

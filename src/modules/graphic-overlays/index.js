@@ -1,8 +1,8 @@
-const ejs = require('ejs');
 const express = require('express');
-const path = require('path');
 const core = require('../../core');
 const logger = require('../../logger');
+const spa = require('../../spa');
+const SCREENS = require('../../screens.json');
 
 // Key codes of the keydown route.
 const KEY_ESCAPE = '27';
@@ -13,12 +13,9 @@ const KEY_HOME = '36';
 
 const router = express.Router();
 
-// The page connects MQTT on its own origin, on /mqtt (../../mqtt-ws.js): the
-// view gets no host or port of the broker.
-router.get('/', async (req, res) => {
-    const html = await ejs.renderFile(path.join(__dirname, 'view.ejs'), {});
-    res.send(html);
-});
+// The page of the TV, from the single-page application; it connects MQTT on
+// its own origin, on /mqtt (../../mqtt-ws.js).
+router.get(SCREENS.tvPage, spa.sendPage);
 
 router.get('/ready', (req, res) => {
     core.setDisplayGui(core.GUI.profile_chooser);

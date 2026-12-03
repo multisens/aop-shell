@@ -1,4 +1,5 @@
 {
+    "tvPage": "/",
     "profileManager": "/profile-manager",
     "profileManagerNew": "/profile-manager/new",
     "applicationCatalog": "/application-catalog",
