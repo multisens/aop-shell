@@ -64,12 +64,6 @@ for (const [name, fn] of Object.entries({
             }
             case 'tv30_profile_last_access':
                 return usersIndex().has(a[0]) ? 1 : 0;
-            // The Application Catalog, rewritten at each scan marker.
-            case 'tv30_announced_services': {
-                const catalog = pairsOf(a, 0);
-                store.set('services:announced', catalog);
-                return catalog.size;
-            }
             // The session, written before the topic is published.
             case 'tv30_session_user':
                 store.set('session:current-user', a[0]);
@@ -249,28 +243,17 @@ test('SLS do servico corrente: so a MPD vai a aop-dash-streams; a BALD nao e lid
     assert.deepEqual(core.getServiceSLS(), {});
 });
 
-test('catalogo no core: SLT e BAMT vao a LLS; o marco de varredura grava services:announced e publica aop/services retido; o servico corrente vem do catalogo, com o serviceId do SLS', async () => {
-    const servicesPublished = () => published.filter(([t]) => t === 'aop/services');
-    // At startup, the stored catalog (empty).
-    await waitUntil(() => servicesPublished().length > 0);
-    assert.deepEqual(servicesPublished()[0], ['aop/services', '[]', true]);
+test('servico corrente pelo catalogo que o aop-cc grava: a sessao da Tabela C.8, o serviceId do SLS, a configuration da SLT e a sintonia retida', async () => {
     const BAM = { globalServiceId: SID, appVersion: 1, appName: 'Users', appIcon: '<svg/>', bannerIcon: '<svg/>', backgroundColor: '#000000', foregroundColor: '#ffffff' };
-    const SLT = { bsid: [10], bandwidth: 6, Service: [{ serviceId: SERVICE_ID, globalServiceId: SID, serviceCategory: 30,
-        majorChannelNo: 10, minorChannelNo: 1, mainAvOverTheAir: true, receptionQuality: 80 }] };
-    const scanMark = rf => Buffer.from(JSON.stringify({ completedAt: '2026-01-01T00:00:00Z', rfChannels: rf }));
-    fakeMqtt.emit('message', 'tlm/lls/10/slt', Buffer.from(JSON.stringify(SLT)));
-    fakeMqtt.emit('message', 'tlm/lls/10/bamt', Buffer.from(JSON.stringify({ BAM: [BAM] })));
-    fakeMqtt.emit('message', 'tlm/scan', scanMark([10]));
-    await waitUntil(() => servicesPublished().at(-1)[1] !== '[]');
-    assert.deepEqual(servicesPublished().at(-1), ['aop/services', JSON.stringify([{ serviceContextId: SID }]), true]);
-    assert.deepEqual([...store.get('services:announced').keys()], [SID]);
-    assert.equal(JSON.parse(store.get('services:announced').get(SID)).bsid, 10);
+    const record = { bsid: 10, serviceId: SERVICE_ID, majorChannelNo: 10, minorChannelNo: 1, mainAvOverTheAir: true,
+        receptionQuality: 80, configuration: 'Broadband', position: 1, bam: BAM };
+    store.set('services:announced', new Map([[SID, JSON.stringify(record)]]));
     await core.setCurrentService(SID);
-    // The session of Table C.8, from the catalog entry.
     assert.deepEqual(Object.fromEntries(store.get('session:current-service')), { serviceContextId: SID, serviceName: 'Users', serviceId: String(SERVICE_ID) });
     assert.deepEqual(published.filter(([t]) => t === 'aop/currentService').at(-1), ['aop/currentService', SID, true]);
     assert.equal(core.getCurrentService().bam.appName, 'Users');
     assert.equal(core.getCurrentService().serviceId, SERVICE_ID);
+    assert.equal(core.getCurrentService().configuration, 'Broadband');
     assert.deepEqual(subscribed.slice(-1), [`tlm/sls/${SERVICE_ID}/#`]);
     // The tuning, retained: the service, its RF channel and the instant.
     const tuned = published.filter(([t]) => t === 'tlm/tuned').at(-1);
@@ -278,18 +261,12 @@ test('catalogo no core: SLT e BAMT vao a LLS; o marco de varredura grava service
     const tuning = JSON.parse(tuned[1]);
     assert.deepEqual({ serviceId: tuning.serviceId, rfChannelId: tuning.rfChannelId }, { serviceId: SERVICE_ID, rfChannelId: 10 });
     assert.ok(!Number.isNaN(Date.parse(tuning.tunedAt)));
-    // BAMT removed from a channel still detected: the service leaves the
-    // catalog.
-    fakeMqtt.emit('message', 'tlm/lls/10/bamt', Buffer.from(''));
-    fakeMqtt.emit('message', 'tlm/scan', scanMark([10]));
-    await waitUntil(() => servicesPublished().at(-1)[1] === '[]');
-    assert.equal(store.get('services:announced').size, 0);
+    assert.ok(!published.some(([t]) => t === 'aop/services'), 'aop/services e publicado pelo aop-cc');
     await core.unsetCurrentService();
     assert.equal(store.get('session:current-service-id'), '');
     assert.deepEqual(writes.at(-1), ['FCALL', 'tv30_session_service']);
     assert.deepEqual(unsubscribed.slice(-1), [`tlm/sls/${SERVICE_ID}/#`]);
     assert.deepEqual(published.filter(([t]) => t === 'tlm/tuned').at(-1), ['tlm/tuned', '', true]);
-    fakeMqtt.emit('message', 'tlm/lls/10/slt', Buffer.from(''));
 });
 
 // --- helpers -----------------------------------------------------------------

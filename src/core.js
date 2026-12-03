@@ -4,7 +4,6 @@ const logger = require('./logger');
 const redis = require('./redis-client');
 const redisFunctions = require('./redis-functions');
 const profiles = require('./modules/profile-manager/service');
-const lls = require('./modules/transport-layer-metadata-lls');
 const catalog = require('./modules/application-catalog/catalog');
 const dashStreams = require('./modules/dash-streams');
 
@@ -13,8 +12,6 @@ const MQTT_CONNECT_TIMEOUT_MS = 4000;
 const USER_LOAD_ATTEMPTS = 5;
 const USER_LOAD_STEP_MS = 2000;
 const MPD_FRAGMENT = 'mpd';
-// SLT Service@configuration when absent.
-const DEFAULT_CONFIGURATION = 'Broadcast';
 const ABSOLUTE_URL = /^https?:\/\//;
 
 const GUI = {
@@ -55,7 +52,7 @@ const DATA = {
     // globalServiceId of the service in use, and its entry in the
     // Application Catalog: { serviceContextId, bam, serviceId, bsid,
     // configuration }, serviceId being the key of the SLS topics and
-    // configuration the one of its SLT Service element.
+    // configuration the one of its SLT Service element (ATSC A/331, 6.3).
     currentService: '',
     currentEntry: undefined,
     serviceMetadata: {},
@@ -65,8 +62,6 @@ const DATA = {
 const handlers = new Map([
     [TOPICS.current_user, loadCurrentUser],
     [TOPICS.current_service, loadCurrentService],
-    [lls.TOPIC, lls.receive],
-    [catalog.SCAN_TOPIC, catalog.receiveScan],
     [TOPICS.graphics_application, loadGraphicsApplication],
     [TOPICS.gui_layer, loadInterfaceScreen],
 ]);
@@ -167,7 +162,7 @@ async function setCurrentService(sid) {
         return;
     }
     client.publish(TOPICS.current_service, serviceContextId, { retain: true });
-    DATA.currentEntry = withConfiguration(entry);
+    DATA.currentEntry = entry;
     if (!entry) {
         logger.error(`[sls] ${DATA.currentService} is not in the Application Catalog: its SLS is not subscribed`);
         return;
@@ -303,7 +298,7 @@ async function loadCurrentService(message) {
     const entry = await catalog.service(sid);
     await redisFunctions.sessionService(sessionFields(sid, entry));
     if (DATA.currentService === sid) {
-        DATA.currentEntry = withConfiguration(entry);
+        DATA.currentEntry = entry;
     }
 }
 
@@ -381,17 +376,6 @@ function sessionFields(serviceContextId, entry) {
     return { serviceContextId, serviceName: entry.bam.appName || '', serviceId: String(entry.serviceId) };
 }
 
-// The catalog entry with the configuration of its SLT Service element, or
-// undefined without an entry.
-function withConfiguration(entry) {
-    if (!entry) {
-        return undefined;
-    }
-    const sltService = lls.service(entry.bsid, entry.serviceId);
-    const configuration = sltService && sltService.configuration ? sltService.configuration : DEFAULT_CONFIGURATION;
-    return { ...entry, configuration };
-}
-
 // tlm/sls/<serviceId>/#.
 function slsFilter(serviceId) {
     return TOPICS.sls_metadata.replace('+', String(serviceId));
@@ -416,7 +400,6 @@ const client = mqtt.connect(`mqtt://${process.env.MQTT_HOST}`, {
     clean: true,
     connectTimeout: MQTT_CONNECT_TIMEOUT_MS,
 });
-catalog.start((topic, message) => client.publish(topic, message, { retain: true }));
 client.on('connect', onConnect);
 client.on('message', onMessage);
 

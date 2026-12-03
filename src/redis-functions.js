@@ -34,16 +34,6 @@ async function profileRemove(id) {
     return Number(await fcall('tv30_profile_remove', [id]));
 }
 
-// services:announced rewritten whole with the records of catalog, a Map
-// globalServiceId -> record; an empty catalog deletes it.
-function announcedServices(catalog) {
-    const args = [];
-    for (const [gsid, record] of catalog) {
-        args.push(gsid, JSON.stringify(record));
-    }
-    return fcall('tv30_announced_services', args);
-}
-
 // session:current-user; empty for no current user.
 function sessionUser(id) {
     return fcall('tv30_session_user', [id]);
@@ -82,7 +72,6 @@ module.exports = {
     profileLimitOf,
     profileLastAccess,
     profileRemove,
-    announcedServices,
     sessionUser,
     sessionService,
     sessionServiceClear,

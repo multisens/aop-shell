@@ -1,48 +1,41 @@
-// State of aop-application-catalog: the catalog lives in services:announced
-// (Redis), one record per Bootstrap Application, and is recomputed at each
-// scan marker of the acquisition (tlm/scan) from the LLS tables of the RF
-// channels detected. The listed globalServiceIds go to the retained topic
-// aop/services.
-const logger = require('../../logger');
+// Reading of the Application Catalog, which aop-cc computes and writes in
+// services:announced (Redis): one record per Bootstrap Application, with
+// its position in the order of presentation and, in a grouping shown as one
+// item, the globalServiceId of its representative.
 const redis = require('../../redis-client');
-const redisFunctions = require('../../redis-functions');
-const { whenReady } = require('../../redis-options');
-const lls = require('../transport-layer-metadata-lls');
-const { computeCatalog, catalogItems, orderCatalog } = require('./compute');
 
-const SCAN_TOPIC = 'tlm/scan';
-const SERVICES_TOPIC = 'aop/services';
 const SERVICES_KEY = 'services:announced';
 const WRONG_TYPE = /^WRONGTYPE/;
 
-let publish = null;
-let chain = Promise.resolve();
-let failures = 0;
-
-// publish(topic, message) publishes retained; the stored catalog is
-// published once Redis is ready.
-function start(pub) {
-    publish = pub;
-    whenReady(redis, `publication of ${SERVICES_TOPIC}`, async () => {
-        publishList(await stored());
-    });
-}
-
-// One scan at a time. A scan with an RF channel whose SLT was not received
-// yet is skipped; the next marker comes in a cycle of the acquisition.
-function receiveScan(message) {
-    chain = chain.then(() => scan(message));
-    return chain;
-}
-
-// The items of the Application Catalog, in order (catalogItems); a Redis
-// failure rejects.
+// The items of the Application Catalog, in order: { gsid, record, members },
+// members being the records of the grouping, the representative first, or
+// null for a single Bootstrap Application. A Redis failure rejects.
 async function items() {
-    return catalogItems(await stored());
+    const records = await stored();
+    const members = new Map();
+    for (const [gsid, record] of records) {
+        if (record.groupedUnder !== undefined) {
+            continue;
+        }
+        members.set(gsid, [record]);
+    }
+    for (const record of records.values()) {
+        if (record.groupedUnder !== undefined && members.has(record.groupedUnder)) {
+            members.get(record.groupedUnder).push(record);
+        }
+    }
+    const list = [];
+    for (const [gsid, grouped] of members) {
+        const record = records.get(gsid);
+        const isGrouping = grouped.length > 1;
+        list.push({ gsid, record, members: isGrouping ? grouped : null });
+    }
+    return list;
 }
 
-// { serviceContextId, bam, serviceId, bsid } of a listed service, or
-// undefined; a Redis failure rejects. A key of another type counts as empty.
+// { serviceContextId, bam, serviceId, bsid, configuration } of a listed
+// service, or undefined; a Redis failure rejects. A key of another type
+// counts as empty.
 async function service(gsid) {
     let value;
     try {
@@ -57,51 +50,17 @@ async function service(gsid) {
         return undefined;
     }
     const record = JSON.parse(value);
-    return { serviceContextId: gsid, bam: record.bam, serviceId: record.serviceId, bsid: record.bsid };
+    return {
+        serviceContextId: gsid,
+        bam: record.bam,
+        serviceId: record.serviceId,
+        bsid: record.bsid,
+        configuration: record.configuration,
+    };
 }
 
-async function scan(message) {
-    if (!message) {
-        return;
-    }
-    let marker;
-    try {
-        marker = JSON.parse(message);
-    } catch (err) {
-        logger.error(`[catalog] scan marker ignored: ${err.message}`);
-        return;
-    }
-    const detected = [];
-    for (const bsid of marker.rfChannels || []) {
-        const tables = lls.channel(bsid);
-        if (!tables || !tables.slt) {
-            logger.debug(`[catalog] scan skipped: no SLT of RF channel ${bsid} yet`);
-            return;
-        }
-        detected.push({ bsid, slt: tables.slt, bamt: tables.bamt });
-    }
-    try {
-        const previous = await stored();
-        const next = computeCatalog(detected, previous);
-        if (canonical([...previous]) === canonical([...next])) {
-            return;
-        }
-        await redisFunctions.announcedServices(next);
-        if (failures > 0) {
-            logger.info(`[catalog] ${SERVICES_KEY} written after ${failures} failure(s)`);
-        }
-        failures = 0;
-        publishList(next);
-    } catch (err) {
-        failures++;
-        if (failures === 1 || redisFunctions.isSchemaRefusal(err)) {
-            logger.error(`[catalog] ${SERVICES_KEY} not written: ${err.message}`);
-        }
-    }
-}
-
-// The stored catalog, in presentation order. A key of another type (the set
-// of a previous version) counts as empty: the next write replaces it.
+// The stored catalog, a Map globalServiceId -> record in the order of the
+// position. A key of another type counts as empty.
 async function stored() {
     let hash;
     try {
@@ -112,31 +71,9 @@ async function stored() {
         }
         throw err;
     }
-    const catalog = new Map();
-    for (const [gsid, value] of Object.entries(hash || {})) {
-        catalog.set(gsid, JSON.parse(value));
-    }
-    return orderCatalog(catalog);
+    const entries = Object.entries(hash || {}).map(([gsid, value]) => [gsid, JSON.parse(value)]);
+    entries.sort(([, one], [, other]) => one.position - other.position);
+    return new Map(entries);
 }
 
-function publishList(catalog) {
-    if (!publish) {
-        return;
-    }
-    const message = [...catalog.keys()].map((gsid) => ({ serviceContextId: gsid }));
-    publish(SERVICES_TOPIC, JSON.stringify(message));
-}
-
-// JSON with the object keys sorted, to compare records.
-function canonical(value) {
-    if (Array.isArray(value)) {
-        return `[${value.map(canonical).join(',')}]`;
-    }
-    if (value !== null && typeof value === 'object') {
-        const keys = Object.keys(value).sort();
-        return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
-    }
-    return JSON.stringify(value);
-}
-
-module.exports = { SCAN_TOPIC, SERVICES_TOPIC, SERVICES_KEY, start, receiveScan, items, service };
+module.exports = { SERVICES_KEY, items, service };
