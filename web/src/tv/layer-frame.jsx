@@ -16,7 +16,8 @@ const EMPTY_PAGE = 'about:blank';
 const STACK = { graphics: 'z-[2]', rxgui: 'z-[3]' };
 
 // The frame starts without the src attribute; an empty URL clears it, with
-// the empty page.
+// the empty page. The page may play media with sound without a gesture of its
+// own.
 export default function LayerFrame({ layer }) {
     const bus = useBus();
     const frame = useRef(null);
@@ -72,6 +73,7 @@ export default function LayerFrame({ layer }) {
             id={layer}
             title={layer}
             src={frameSource(src)}
+            allow="autoplay"
             className={`absolute inset-0 w-full h-full border-0 ${STACK[layer]}`}
         ></iframe>
     );
