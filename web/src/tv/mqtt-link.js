@@ -4,7 +4,6 @@
 import { EVENTS } from './event-bus.js';
 
 const DISPLAY_TOPIC = 'aop/display/layers/';
-const VIDEO_EVENT_TOPIC = 'video/event';
 const LAYER_FRAMES = ['graphics', 'rxgui'];
 const MQTT_CONNECT_TIMEOUT_MS = 4000;
 // One MQTT client identifier per page: two pages of the TV open at once do
@@ -56,15 +55,10 @@ function subscribeTopics(client) {
     // QR code and PIN of the pairing (C.4.3.2, C.4.3.3) and notice
     // (C.6.14.5): published on popup/<type>, without /message.
     client.subscribe(`${DISPLAY_TOPIC}popup/+`, { noLocal: true });
-    client.subscribe(VIDEO_EVENT_TOPIC, { noLocal: true });
 }
 
 // The message of a subscribed topic as an event of the bus.
 export function toBus(bus, topic, message) {
-    if (topic === VIDEO_EVENT_TOPIC) {
-        bus.publish(EVENTS.layerEvent, { layer: 'graphics', name: 'stream_event', init: { detail: message } });
-        return;
-    }
     const layer = topic.replace(DISPLAY_TOPIC, '');
     if (LAYER_FRAMES.includes(layer)) {
         bus.publish(EVENTS.layerUrl, { layer, url: message });

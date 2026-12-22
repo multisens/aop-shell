@@ -6,6 +6,8 @@ import { useEffect, useRef } from 'react';
 import { EVENTS } from './event-bus.js';
 import { useBus, useBusEvent } from './bus-context.js';
 import { fetchPlaylist, hlsRefusal } from './hls-check.js';
+import { watchDashEvents } from './dash-stream-events.js';
+import { watchPlayback } from './player-events.js';
 import { loadScript, loadStyle } from '../common/load-script.js';
 
 const DASH_TYPE = 'application/dash+xml';
@@ -17,6 +19,14 @@ const PLAYER_RESTART_MS = 500;
 const HLS_REFUSED_NOTICE_MS = 8000;
 const VIDEO_ID = 'video';
 const GRAPHICS = 'graphics';
+// Events of the document of the application, by the event classes of Tables
+// C.28 and C.36.
+const PLAYER_EVENT = 'media-player';
+const STREAM_EVENT = 'dash-stream';
+// Topic of the NCL editing commands of the stream (A.3.22.2).
+const EDITING_TOPIC = 'video/event';
+// MediaError.MEDIA_ERR_SRC_NOT_SUPPORTED.
+const SOURCE_NOT_SUPPORTED = 4;
 
 export default function VideoLayer() {
     const bus = useBus();
@@ -25,7 +35,6 @@ export default function VideoLayer() {
 
     useEffect(() => {
         media.current = createMedia(container.current, bus);
-        newVideoElement(container.current);
         return () => media.current.stop();
     }, [bus]);
 
@@ -41,9 +50,9 @@ export default function VideoLayer() {
     return <div ref={container} className="absolute inset-0 w-full h-full z-[1]"></div>;
 }
 
-// The players of the container: play(url) and stop(). The time of the
-// media goes to the graphics layer as timeupdate; a refused HLS stream, to
-// the notice element.
+// The players of the container: play(url) and stop(). The events of the
+// playback and of the stream go to the graphics layer; the NCL editing
+// commands, to the broker; a refused HLS stream, to the notice element.
 function createMedia(container, bus) {
     // video.js, for HLS, and dash.js, for DASH; at most one of them exists.
     let player = null;
@@ -52,12 +61,31 @@ function createMedia(container, bus) {
     // later does not start it.
     let requestedUrl = '';
 
-    function timeUpdate(time) {
-        bus.publish(EVENTS.layerEvent, { layer: GRAPHICS, name: 'timeupdate', init: { detail: time } });
+    // The playlists of the current source, whose change is a new
+    // representation.
+    let playlists = null;
+    // The playback of the current video element.
+    let playback = newVideo();
+
+    function toApplication(name, detail) {
+        bus.publish(EVENTS.layerEvent, { layer: GRAPHICS, name, init: { detail } });
+    }
+
+    function newVideo() {
+        const video = newVideoElement(container);
+        // An element already replaced still ends its last events.
+        return watchPlayback(video, (event) => {
+            if (video.isConnected) {
+                toApplication(PLAYER_EVENT, event);
+            }
+        });
     }
 
     // An HLS playlist is checked before it goes to the player.
     async function play(url) {
+        if (url !== requestedUrl) {
+            playback.stopped();
+        }
         requestedUrl = url;
         if (url === '') {
             stop();
@@ -100,11 +128,20 @@ function createMedia(container, bus) {
         }
         const events = window.dashjs.MediaPlayer.events;
         dashPlayer = window.dashjs.MediaPlayer().create();
-        dashPlayer.initialize(videoElement(container), url, true);
-        dashPlayer.on(events.PLAYBACK_TIME_UPDATED, (event) => {
-            timeUpdate(event.time);
+        const video = videoElement(container);
+        watchDashEvents(dashPlayer, events.MANIFEST_LOADED, () => video.currentTime, {
+            onEvent: (event) => toApplication(STREAM_EVENT, event),
+            onEditing: (event) => {
+                bus.publish(EVENTS.publish, { topic: EDITING_TOPIC, message: JSON.stringify(event) });
+            },
+        });
+        dashPlayer.on(events.QUALITY_CHANGE_RENDERED, (event) => {
+            if (event.mediaType === 'video' && Number.isFinite(event.oldQuality)) {
+                playback.adapted(dashPlayer.getBitrateInfoListFor('video')[event.newQuality]);
+            }
         });
         dashPlayer.on(events.ERROR, (event) => {
+            playback.failed(event.error.code, event.error.message);
             console.warn('DASH player error — restarting...', event.error);
             setTimeout(() => {
                 if (dashPlayer) {
@@ -112,6 +149,7 @@ function createMedia(container, bus) {
                 }
             }, PLAYER_RESTART_MS);
         });
+        dashPlayer.initialize(video, url, true);
     }
 
     // video.js on the video element; a player already created changes its
@@ -138,16 +176,30 @@ function createMedia(container, bus) {
         });
         player.src({ src: url, type: HLS_TYPE });
         startPlayer();
-        player.on('timeupdate', () => {
-            timeUpdate(player.currentTime());
-        });
+        player.on('loadedmetadata', watchPlaylists);
         player.on('error', () => {
+            const error = player.error();
+            if (error !== null) {
+                playback.failed(error.code, error.message);
+            }
             console.warn('Player error — restarting...');
             const source = player.currentSource();
             setTimeout(() => {
                 player.src(source);
                 startPlayer();
             }, PLAYER_RESTART_MS);
+        });
+    }
+
+    function watchPlaylists() {
+        const current = player.tech(true).vhs?.playlists;
+        if (!current || current === playlists) {
+            return;
+        }
+        playlists = current;
+        current.on('mediachange', () => {
+            const { BANDWIDTH: bitrate, RESOLUTION: resolution } = current.media().attributes;
+            playback.adapted({ width: resolution?.width, height: resolution?.height, bitrate });
         });
     }
 
@@ -162,6 +214,7 @@ function createMedia(container, bus) {
 
     // The players leave, and a new video element takes their place.
     function stop() {
+        playback.stopped();
         if (player && !player.isDisposed()) {
             player.dispose(true);
         }
@@ -170,11 +223,13 @@ function createMedia(container, bus) {
             dashPlayer.destroy();
             dashPlayer = null;
         }
-        newVideoElement(container);
+        playback = newVideo();
     }
 
-    // The refusal goes to the console and to the notice element.
+    // The refusal goes to the console, to the application and to the notice
+    // element.
     function refuseHls(reason) {
+        playback.failed(SOURCE_NOT_SUPPORTED, reason);
         console.error(`Fluxo HLS recusado: ${reason}`);
         bus.publish(EVENTS.notice, { value: `Fluxo HLS recusado: ${reason}`, timeout: HLS_REFUSED_NOTICE_MS });
     }
@@ -202,6 +257,7 @@ function newVideoElement(container) {
     video.muted = true;
     video.playsInline = true;
     container.replaceChildren(video);
+    return video;
 }
 
 function videoElement(container) {

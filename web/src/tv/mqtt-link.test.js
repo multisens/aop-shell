@@ -13,7 +13,7 @@ function recorder() {
 }
 
 describe('mensagens do broker no barramento', () => {
-    test('camadas, video, pop-ups e evento de fluxo', () => {
+    test('camadas, video e pop-ups', () => {
         const { bus, events } = recorder();
         toBus(bus, 'aop/display/layers/graphics', 'http://app.test/');
         toBus(bus, 'aop/display/layers/rxgui', '/application-catalog');
@@ -21,7 +21,6 @@ describe('mensagens do broker no barramento', () => {
         toBus(bus, 'aop/display/layers/video/size', '{"top":"0"}');
         toBus(bus, 'aop/display/layers/popup/pin', '{"value":"0042"}');
         toBus(bus, 'aop/display/layers/popup/yesno/message', '{"value":"?"}');
-        toBus(bus, 'video/event', 'ev');
         expect(events).toEqual([
             [EVENTS.layerUrl, { layer: 'graphics', url: 'http://app.test/' }],
             [EVENTS.layerUrl, { layer: 'rxgui', url: '/application-catalog' }],
@@ -29,7 +28,6 @@ describe('mensagens do broker no barramento', () => {
             [EVENTS.videoSize, { top: '0' }],
             [EVENTS.popup, { type: 'pin', raw: '{"value":"0042"}' }],
             [EVENTS.popup, { type: 'yesno', raw: '{"value":"?"}' }],
-            [EVENTS.layerEvent, { layer: 'graphics', name: 'stream_event', init: { detail: 'ev' } }],
         ]);
     });
 
