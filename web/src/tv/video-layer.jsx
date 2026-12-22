@@ -129,7 +129,7 @@ function createMedia(container, bus) {
         const events = window.dashjs.MediaPlayer.events;
         dashPlayer = window.dashjs.MediaPlayer().create();
         const video = videoElement(container);
-        watchDashEvents(dashPlayer, events.MANIFEST_LOADED, () => video.currentTime, {
+        watchDashEvents(dashPlayer, events.MANIFEST_LOADED, video, {
             onEvent: (event) => toApplication(STREAM_EVENT, event),
             onEditing: (event) => {
                 bus.publish(EVENTS.publish, { topic: EDITING_TOPIC, message: JSON.stringify(event) });

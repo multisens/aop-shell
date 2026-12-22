@@ -21,7 +21,7 @@ test('os eventos de edicao vao a plataforma ao chegar; os outros, a aplicacao no
     const player = { on: (type, listener, scope, options) => handlers.push({ type, listener, mode: options?.mode }) };
     const toApplication = [];
     const toPlatform = [];
-    watchDashEvents(player, 'manifestLoaded', () => 10, {
+    watchDashEvents(player, 'manifestLoaded', { currentTime: 10 }, {
         onEvent: (event) => toApplication.push(event),
         onEditing: (event) => toPlatform.push(event),
     });
@@ -34,6 +34,24 @@ test('os eventos de edicao vao a plataforma ao chegar; os outros, a aplicacao no
     const payload = { eventTime: 12.5, currentTime: 10, duration: 2, id: 7, data: 'texto' };
     expect(toApplication).toEqual([{ schemeIdUri: SCHEME, ...payload }]);
     expect(toPlatform).toEqual([{ schemeIdUri: EDITING_SCHEME, ...payload }]);
+});
+
+test('evento recebido antes de o video ter posicao espera a reproducao', () => {
+    const handlers = [];
+    const player = { on: (type, listener) => handlers.push(listener) };
+    const video = Object.assign(new EventTarget(), { currentTime: 0 });
+    const toPlatform = [];
+    watchDashEvents(player, 'manifestLoaded', video, {
+        onEvent: () => {},
+        onEditing: (event) => toPlatform.push(event.currentTime),
+    });
+    handlers[0]({ data: MANIFEST });
+    handlers[2]({ event: dashEvent(EDITING_SCHEME) });
+    expect(toPlatform).toEqual([]);
+    video.currentTime = 11;
+    video.dispatchEvent(new Event('playing'));
+    video.dispatchEvent(new Event('playing'));
+    expect(toPlatform).toEqual([11]);
 });
 
 test('campo opcional sem valor fica de fora', () => {

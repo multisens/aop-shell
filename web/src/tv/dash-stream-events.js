@@ -12,9 +12,10 @@ const ON_START = 'eventModeOnStart';
 const UNKNOWN_DURATION = 0xFFFFFFFF;
 
 // Follows the events of the player, a dash.js one, whose time is that of the
-// video element that currentTime() gives. onEvent gets those of the
-// application, and onEditing the editing commands.
-export function watchDashEvents(player, manifestLoaded, currentTime, { onEvent, onEditing }) {
+// video element; an event received before the video has a position waits for
+// it. onEvent gets those of the application, and onEditing the editing
+// commands.
+export function watchDashEvents(player, manifestLoaded, video, { onEvent, onEditing }) {
     const watched = new Set();
     player.on(manifestLoaded, ({ data }) => {
         for (const scheme of schemesOf(data)) {
@@ -25,7 +26,12 @@ export function watchDashEvents(player, manifestLoaded, currentTime, { onEvent, 
             const isEditing = scheme === EDITING_SCHEME;
             const deliver = isEditing ? onEditing : onEvent;
             player.on(scheme, ({ event }) => {
-                deliver(dashStreamPayload(event, currentTime()));
+                const send = () => deliver(dashStreamPayload(event, video.currentTime));
+                if (video.currentTime > 0) {
+                    send();
+                } else {
+                    video.addEventListener('playing', send, { once: true });
+                }
             }, null, { mode: isEditing ? ON_RECEIVE : ON_START });
         }
     });
